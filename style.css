@@ -1,0 +1,195 @@
+/* Couleurs et réglages de base, faciles à changer ici */
+:root {
+  --fond: #f5f6f8;
+  --carte: #ffffff;
+  --texte: #1c1f24;
+  --discret: #6b7280;
+  --accent: #1f6f4a;
+  --bordure: #e3e5e9;
+}
+
+/* Thème sombre automatique si le téléphone est en mode sombre */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fond: #14161a;
+    --carte: #1e2127;
+    --texte: #eceef1;
+    --discret: #9aa1ac;
+    --accent: #5fc795;
+    --bordure: #2e333b;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--fond);
+  color: var(--texte);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.4;
+}
+
+/* Colonne centrée, étroite : pensée pour un téléphone */
+main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+h1 { font-size: 1.3rem; margin: 8px 0 16px; }
+h2 { font-size: 1rem; margin: 24px 0 8px; color: var(--discret); }
+
+.carte {
+  background: var(--carte);
+  border: 1px solid var(--bordure);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+/* Bloc du solde */
+.solde { text-align: center; }
+.solde p { margin: 0; }
+#solde-libelle { color: var(--discret); font-size: 0.9rem; }
+.gros { font-size: 2.2rem; font-weight: 700; color: var(--accent); }
+.petit { color: var(--discret); }
+
+/* Les trois chiffres côte à côte */
+.chiffres {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  text-align: center;
+}
+.chiffres strong { display: block; font-size: 0.95rem; }
+.chiffres small { color: var(--discret); }
+
+/* Listes des séances et des paiements */
+ul { list-style: none; margin: 0; padding: 0; }
+li {
+  background: var(--carte);
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+}
+li.vide { color: var(--discret); font-style: italic; }
+
+
+/* ===== Étape 3 : formulaires et suppression ===== */
+
+/* Le titre à l'intérieur d'une carte n'a pas besoin de marge au-dessus */
+.carte h2 { margin-top: 0; }
+
+form { display: grid; gap: 10px; }
+
+label { display: grid; gap: 4px; font-size: 0.9rem; color: var(--discret); }
+
+input {
+  font: inherit;
+  padding: 10px;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--fond);
+  color: var(--texte);
+}
+
+button[type="submit"] {
+  font: inherit;
+  font-weight: 600;
+  padding: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+/* Ligne de liste : texte à gauche, croix à droite */
+li { display: flex; justify-content: space-between; align-items: center; }
+
+button.supprimer {
+  border: 0;
+  background: transparent;
+  color: var(--discret);
+  font-size: 1rem;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+
+/* ===== Étape 4 : bouton Payer, réglages ===== */
+
+button.principal {
+  font: inherit;
+  font-weight: 600;
+  padding: 12px 28px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+button.secondaire {
+  font: inherit;
+  padding: 10px 16px;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--texte);
+  cursor: pointer;
+}
+
+/* Le numéro de paiement bien lisible */
+.numero { font-size: 1.6rem; font-weight: 700; margin: 8px 0 0; letter-spacing: 0.5px; }
+
+#zone-paiement p { margin: 8px 0; }
+
+summary { cursor: pointer; font-weight: 600; }
+details.carte form { margin-top: 12px; }
+
+/* En mode sombre, le vert est clair : le texte des boutons passe en foncé */
+@media (prefers-color-scheme: dark) {
+  button[type="submit"], button.principal { color: #0d1f16; }
+}
+
+
+/* ===== Étape 5 : récapitulatif ===== */
+
+textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 10px;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--fond);
+  color: var(--texte);
+  resize: vertical;
+}
+
+/* Les deux boutons côte à côte, qui passent à la ligne si l'écran est étroit */
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.actions button { margin-top: 0; }
+
+
+/* ===== Étape 6 : plusieurs cours ===== */
+li.cliquable { cursor: pointer; }
+#bouton-retour { margin-bottom: 8px; }
+
+
+/* ===== Étape 7 : archive et rapports ===== */
+select { font: inherit; padding: 10px; border: 1px solid var(--bordure); border-radius: 8px; background: var(--fond); color: var(--texte); }
+details.carte label { margin-top: 12px; }
+#rapport-mensuel h3 { font-size: 0.95rem; margin: 14px 0 4px; }
+.ligne { margin: 2px 0 2px 12px; }
+.total { font-weight: 600; margin-top: 12px; }
+
+
+/* ===== Étape 8 : écrans parent ===== */
+#parent-rapport h3 { font-size: 0.95rem; margin: 14px 0 4px; }
+#parent-zone-paiement p { margin: 8px 0; }
+#bouton-retour-recus { margin-bottom: 8px; }

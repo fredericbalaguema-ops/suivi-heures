@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Suivi des heures</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#1f6f4a">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+  <main>
+    <!-- Écran 1 : première utilisation -->
+    <section id="vue-bienvenue" hidden>
+      <h1>Bienvenue</h1>
+      <p class="petit">Ces informations restent dans ce téléphone. Elles servent à signer vos récapitulatifs.</p>
+      <form id="form-profil" class="carte">
+        <label>Votre nom et prénom
+          <input type="text" id="pr-nom" required autocomplete="off">
+        </label>
+        <label>Devise
+          <input type="text" id="pr-devise" placeholder="ex. F CFA" required>
+        </label>
+        <label>Numéro Mobile Money
+          <input type="tel" id="pr-momo" inputmode="tel" autocomplete="off">
+        </label>
+        <label>Nom associé à ce numéro
+          <input type="text" id="pr-momo-nom" autocomplete="off">
+        </label>
+        <button type="submit">Commencer</button>
+      </form>
+    </section>
+
+    <!-- Écran 2 : liste des cours -->
+    <section id="vue-accueil" hidden>
+      <h1>Mes cours</h1>
+      <p id="accueil-profil" class="petit"></p>
+      <ul id="liste-cours"></ul>
+      <section class="carte">
+        <h2>Nouveau cours</h2>
+        <form id="form-cours">
+          <label>Élève (facultatif)
+            <input type="text" id="nc-eleve" autocomplete="off">
+          </label>
+          <label>Matière
+            <input type="text" id="nc-matiere" placeholder="ex. Maths" required>
+          </label>
+          <label>Tarif par heure
+            <input type="number" id="nc-tarif" min="0" step="any" inputmode="decimal" required>
+          </label>
+          <label>Date de début des cours
+            <input type="date" id="nc-debut" required>
+          </label>
+          <button type="submit">Créer le cours</button>
+        </form>
+      </section>
+    </section>
+
+    <!-- Écran parent : liste des suivis reçus -->
+    <section id="vue-recus" hidden>
+      <h1>Mes suivis</h1>
+      <ul id="liste-recus"></ul>
+      <button type="button" id="bouton-je-suis-repetiteur" class="secondaire">Je suis répétiteur</button>
+    </section>
+
+    <!-- Écran parent : un suivi, en lecture seule -->
+    <div id="vue-parent" hidden>
+      <button type="button" id="bouton-retour-recus" class="secondaire">← Mes suivis</button>
+      <h1 id="parent-titre"></h1>
+      <p id="parent-sous-titre" class="petit"></p>
+
+      <section class="carte solde">
+        <p id="parent-solde-libelle"></p>
+        <p id="parent-solde" class="gros"></p>
+        <button type="button" id="parent-bouton-payer" class="principal">Payer</button>
+      </section>
+
+      <section id="parent-zone-paiement" class="carte" hidden>
+        <h2>Payer par Mobile Money</h2>
+        <p id="parent-consigne"></p>
+        <p id="parent-numero" class="numero"></p>
+        <p id="parent-titulaire" class="petit"></p>
+        <button type="button" id="parent-bouton-copier" class="secondaire">Copier le numéro</button>
+        <p id="parent-copie-statut" class="petit"></p>
+        <p class="petit">Le dépôt se fait avec votre opérateur téléphonique, en dehors de cette application. Le répétiteur enregistre ensuite le paiement.</p>
+      </section>
+
+      <section>
+        <h2>Séances à payer</h2>
+        <ul id="parent-seances"></ul>
+      </section>
+
+      <details class="carte">
+        <summary>Détail du mois</summary>
+        <label>Mois
+          <input type="month" id="parent-mois">
+        </label>
+        <div id="parent-rapport"></div>
+      </details>
+
+      <section>
+        <h2>Archive (séances payées)</h2>
+        <ul id="parent-archive"></ul>
+      </section>
+
+      <section class="carte">
+        <h2>Totaux par mois (année scolaire)</h2>
+        <div id="parent-totaux"></div>
+      </section>
+    </div>
+
+    <!-- Écran 3 : un cours (tout ce qui existait avant) -->
+    <div id="vue-cours" hidden>
+    <button type="button" id="bouton-retour" class="secondaire">← Mes cours</button>
+    <h1 id="titre-cours"></h1>
+    <p id="sous-titre" class="petit"></p>
+
+    <!-- Bloc principal : ce qu'il reste à payer -->
+    <section class="carte solde">
+      <p id="solde-libelle">Reste à payer</p>
+      <p id="solde" class="gros"></p>
+      <p id="solde-heures" class="petit"></p>
+      <button type="button" id="bouton-payer" class="principal">Payer</button>
+    </section>
+
+    <!-- Bloc caché au départ : il apparaît quand on appuie sur « Payer » -->
+    <section id="zone-paiement" class="carte" hidden>
+      <h2>Payer par Mobile Money</h2>
+      <p id="paiement-consigne"></p>
+      <p id="paiement-numero" class="numero"></p>
+      <p id="paiement-titulaire" class="petit"></p>
+      <button type="button" id="bouton-copier" class="secondaire">Copier le numéro</button>
+      <p id="copie-statut" class="petit"></p>
+      <p class="petit">Le dépôt se fait avec votre opérateur téléphonique, en dehors de cette application. Le répétiteur enregistre ensuite le paiement ici.</p>
+    </section>
+
+    <!-- Les trois chiffres de contrôle -->
+    <section class="carte chiffres">
+      <div><strong id="total-heures"></strong><small>effectuées</small></div>
+      <div><strong id="montant-du"></strong><small>dû au total</small></div>
+      <div><strong id="total-paye"></strong><small>déjà payé</small></div>
+    </section>
+
+    <!-- Formulaire : ajouter des heures -->
+    <section class="carte">
+      <h2>Ajouter des heures</h2>
+      <form id="form-seance">
+        <label>Date
+          <input type="date" id="seance-date" required>
+        </label>
+        <label>Heures
+          <input type="number" id="seance-heures" min="0" step="any" inputmode="decimal" placeholder="ex. 4" required>
+        </label>
+        <button type="submit">Enregistrer</button>
+      </form>
+    </section>
+
+    <!-- Formulaire : enregistrer un paiement -->
+    <section class="carte">
+      <h2>Enregistrer un paiement</h2>
+      <form id="form-paiement">
+        <label>Date
+          <input type="date" id="paiement-date" required>
+        </label>
+        <label>Montant payé
+          <input type="number" id="paiement-montant" min="0" step="any" inputmode="decimal" placeholder="ex. 16000" required>
+        </label>
+        <button type="submit">Enregistrer</button>
+      </form>
+    </section>
+
+    <!-- Les deux journaux -->
+    <section>
+      <h2>Séances à payer</h2>
+      <ul id="liste-seances"></ul>
+    </section>
+
+    <section>
+      <h2>Paiements</h2>
+      <ul id="liste-paiements"></ul>
+    </section>
+
+    <section>
+      <h2>Archive (séances payées)</h2>
+      <ul id="liste-archive"></ul>
+    </section>
+
+    <details class="carte">
+      <summary>Rapport mensuel</summary>
+      <label>Mois
+        <input type="month" id="rap-mois">
+      </label>
+      <div id="rapport-mensuel"></div>
+    </details>
+
+    <details class="carte">
+      <summary>Rapport annuel</summary>
+      <label>Année scolaire
+        <select id="rap-annee"></select>
+      </label>
+      <div id="rapport-annuel"></div>
+    </details>
+
+    <!-- Récapitulatif à envoyer par WhatsApp -->
+    <section class="carte">
+      <h2>Envoyer le suivi au parent</h2>
+      <textarea id="recap-texte" rows="7" readonly></textarea>
+      <div class="actions">
+        <button type="button" id="bouton-whatsapp" class="principal">Envoyer par WhatsApp</button>
+        <button type="button" id="bouton-copier-recap" class="secondaire">Copier le message</button>
+      </div>
+      <p id="recap-statut" class="petit"></p>
+    </section>
+
+    <!-- Réglages : repliés par défaut -->
+    <details class="carte">
+      <summary>Réglages</summary>
+      <form id="form-reglages">
+        <label>Élève (facultatif)
+          <input type="text" id="reg-eleve" autocomplete="off">
+        </label>
+        <label>Matière
+          <input type="text" id="reg-matiere" autocomplete="off">
+        </label>
+        <label>Date de début des cours
+          <input type="date" id="reg-debut">
+        </label>
+        <label>Date de fin (facultatif)
+          <input type="date" id="reg-fin">
+        </label>
+        <label>Votre nom et prénom
+          <input type="text" id="reg-nom" autocomplete="off">
+        </label>
+        <label>Tarif par heure
+          <input type="number" id="reg-tarif" min="0" step="any" inputmode="decimal" required>
+        </label>
+        <label>Devise
+          <input type="text" id="reg-devise" required>
+        </label>
+        <label>Numéro Mobile Money
+          <input type="tel" id="reg-momo" inputmode="tel" autocomplete="off">
+        </label>
+        <label>Nom associé à ce numéro
+          <input type="text" id="reg-momo-nom" autocomplete="off">
+        </label>
+        <button type="submit">Enregistrer les réglages</button>
+        <p id="reglages-statut" class="petit"></p>
+      </form>
+    </details>
+    </div>
+  </main>
+
+  <!-- Le script vient après la page, pour que les zones ci-dessus existent déjà -->
+  <script src="app.js"></script>
+</body>
+</html>

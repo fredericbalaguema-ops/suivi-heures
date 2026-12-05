@@ -1,0 +1,1148 @@
+// =====================================================
+// ÉTAPE 1 : LES DONNÉES ET LE CALCUL DU SOLDE
+// =====================================================
+
+// Nom sous lequel on range nos données dans la mémoire du téléphone
+const CLE_STOCKAGE = "suivi-heures";
+
+// Données vides : un profil (le répétiteur) et une liste de cours
+function baseVide() {
+  return {
+    version: 2,
+    profil: { nom: "", devise: "", numeroMomo: "", nomMomo: "" },
+    cours: []   // chaque cours : { id, eleve, matiere, tarifHoraire, dateDebut, dateFin, seances, paiements }
+  };
+}
+
+// Crée un cours vide
+function nouveauCours(eleve, matiere, tarif, dateDebut) {
+  return {
+    id: Date.now(), eleve: eleve, matiere: matiere, tarifHoraire: tarif,
+    dateDebut: dateDebut, dateFin: "", seances: [], paiements: []
+  };
+}
+
+// Lit les données dans la mémoire du téléphone
+function charger() {
+  const texte = localStorage.getItem(CLE_STOCKAGE);
+  if (texte === null) {
+    return baseVide();   // première utilisation
+  }
+  try {
+    const lue = JSON.parse(texte);
+    // Données déjà au nouveau format, ou anciennes données à convertir
+    return lue.version === 2 ? lue : migrerV1(lue);
+  } catch (erreur) {
+    console.error("Données illisibles, on repart de zéro :", erreur);
+    return baseVide();
+  }
+}
+
+// Convertit l'ancien format (un seul cours, sans nom) vers le nouveau
+function migrerV1(ancien) {
+  const base = baseVide();
+  const r = ancien.reglages || {};
+  base.profil = {
+    nom: r.nom || "", devise: r.devise || "", numeroMomo: r.numeroMomo || "", nomMomo: r.nomMomo || ""
+  };
+  const seances = ancien.seances || [];
+  const paiements = ancien.paiements || [];
+  if (seances.length > 0 || paiements.length > 0) {
+    const c = nouveauCours("", "", r.tarifHoraire || 0, "");
+    c.seances = seances;
+    c.paiements = paiements;
+    base.cours.push(c);
+  }
+  return base;
+}
+
+// Enregistre tout dans la mémoire du téléphone
+function sauvegarder() {
+  // On transforme l'objet en texte, car le stockage ne garde que du texte
+  localStorage.setItem(CLE_STOCKAGE, JSON.stringify(base));
+}
+
+// Les données de l'appli, chargées une fois au démarrage
+let base = charger();
+let coursActif = null;   // numéro du cours ouvert (null = on est sur l'accueil)
+let donnees = null;      // vue simplifiée du cours ouvert (voir actualiserDonnees)
+
+// Le cours actuellement ouvert
+function cours() {
+  return base.cours.find(function (c) { return c.id === coursActif; });
+}
+
+// Prépare "donnees" pour le cours ouvert : réglages (profil + tarif du cours),
+// séances et paiements. Les listes sont les mêmes que dans le cours.
+function actualiserDonnees() {
+  const c = cours();
+  donnees = {
+    reglages: {
+      nom: base.profil.nom, devise: base.profil.devise,
+      numeroMomo: base.profil.numeroMomo, nomMomo: base.profil.nomMomo,
+      tarifHoraire: c.tarifHoraire
+    },
+    seances: c.seances,
+    paiements: c.paiements
+  };
+}
+
+
+// ---------- Ajouter des événements ----------
+
+// Ajoute une séance. Renvoie true si c'est accepté, false sinon.
+function ajouterSeance(date, heures) {
+  // Contrôles : une date est obligatoire, et un nombre d'heures positif
+  if (!date || !(heures > 0)) {
+    return false;
+  }
+
+  donnees.seances.push({
+    id: Date.now(),                // numéro unique, utile pour corriger plus tard
+    date: date,                    // format "2026-11-23"
+    heures: Number(heures),        // on s'assure que c'est bien un nombre
+    tarif: donnees.reglages.tarifHoraire   // tarif figé : un changement futur ne touche pas cette séance
+  });
+
+  sauvegarder();
+  afficherResume();
+  return true;
+}
+
+// Ajoute un paiement. Renvoie true si c'est accepté, false sinon.
+function ajouterPaiement(date, montant) {
+  if (!date || !(montant > 0)) {
+    return false;
+  }
+
+  donnees.paiements.push({
+    id: Date.now(),
+    date: date,
+    montant: Number(montant)
+  });
+
+  sauvegarder();
+  afficherResume();
+  return true;
+}
+
+
+// ---------- Le calcul ----------
+
+// Tarif d'une séance : celui enregistré avec elle.
+// Les séances saisies avant l'étape 4 n'en ont pas : on prend le tarif actuel.
+function tarifDe(seance) {
+  if (seance.tarif !== undefined) {
+    return seance.tarif;
+  }
+  return donnees.reglages.tarifHoraire;
+}
+
+// Recalcule tout à partir du journal. On ne stocke jamais le solde :
+// il se recalcule à chaque fois, donc une correction ne fausse rien.
+function calculerSolde() {
+  // Somme de toutes les heures de toutes les séances
+  const totalHeures = donnees.seances.reduce((somme, s) => somme + s.heures, 0);
+
+  // Somme de tous les paiements
+  const totalPaye = donnees.paiements.reduce((somme, p) => somme + p.montant, 0);
+
+  // Ce que les heures valent en argent : heures x tarif, séance par séance
+  const montantDu = donnees.seances.reduce(function (somme, s) {
+    return somme + s.heures * tarifDe(s);
+  }, 0);
+
+  // Vrai si au moins une séance a été payée à un autre tarif que le tarif actuel
+  const tarifsMelanges = donnees.seances.some(function (s) {
+    return tarifDe(s) !== donnees.reglages.tarifHoraire;
+  });
+
+  // Ce qu'il reste à payer
+  const solde = montantDu - totalPaye;
+
+  return {
+    totalHeures: totalHeures,
+    montantDu: montantDu,
+    totalPaye: totalPaye,
+    solde: solde,
+    // Le solde exprimé en heures, au tarif actuel
+    heuresImpayees: solde / donnees.reglages.tarifHoraire,
+    tarifsMelanges: tarifsMelanges
+  };
+}
+
+
+// ---------- Affichage (étape 2) ----------
+
+// Met un nombre en forme lisible : 12000 devient "12 000"
+function formaterNombre(n) {
+  return n.toLocaleString("fr-FR");
+}
+
+// Arrondit à 2 décimales : 1.33333 devient 1.33
+function arrondir(n) {
+  return Math.round(n * 100) / 100;
+}
+
+// Transforme "2026-11-23" en "23/11/2026"
+function formaterDate(dateISO) {
+  const morceaux = dateISO.split("-");   // ["2026", "11", "23"]
+  return morceaux[2] + "/" + morceaux[1] + "/" + morceaux[0];
+}
+
+// Écrit un texte dans l'élément de la page qui porte cet identifiant
+function ecrire(id, texte) {
+  document.getElementById(id).textContent = texte;
+}
+
+// Remplit une liste de la page à partir d'un tableau.
+// fabriquerTexte est une petite fonction qui dit quoi écrire pour chaque ligne.
+// quandSupprimer est la fonction appelée quand on clique sur la croix d'une ligne.
+function remplirListe(idListe, elements, fabriquerTexte, quandSupprimer, messageVide) {
+  const liste = document.getElementById(idListe);
+  liste.replaceChildren();               // on vide la liste avant de la refaire
+
+  // Cas où il n'y a encore rien à montrer
+  if (elements.length === 0) {
+    const vide = document.createElement("li");
+    vide.className = "vide";
+    vide.textContent = messageVide || "Rien d'enregistré pour l'instant";
+    liste.appendChild(vide);
+    return;
+  }
+
+  // On trie du plus récent au plus ancien.
+  // [...elements] fait une copie, pour ne pas changer l'ordre des vraies données.
+  const tries = [...elements].sort(function (a, b) {
+    return b.date.localeCompare(a.date) || b.id - a.id;
+  });
+
+  // Une ligne <li> par élément
+  for (const element of tries) {
+    const ligne = document.createElement("li");
+
+    // Le texte de la ligne
+    const texte = document.createElement("span");
+    texte.textContent = fabriquerTexte(element);
+    ligne.appendChild(texte);
+
+    // Le bouton pour supprimer la ligne en cas d'erreur de saisie
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "supprimer";
+    bouton.textContent = "✕";
+    bouton.setAttribute("aria-label", "Supprimer cette ligne");
+    bouton.addEventListener("click", function () {
+      quandSupprimer(element.id);   // on donne le numéro de la ligne à supprimer
+    });
+    ligne.appendChild(bouton);
+
+    liste.appendChild(ligne);
+  }
+}
+
+// Met à jour toute la page
+function afficherResume() {
+  const r = calculerSolde();
+  const devise = donnees.reglages.devise;
+
+  // Gros bloc du haut : si le solde est négatif, le parent a payé en avance
+  if (r.solde < 0) {
+    ecrire("solde-libelle", "Avance versée");
+  } else {
+    ecrire("solde-libelle", "Reste à payer");
+  }
+  ecrire("solde", formaterNombre(Math.abs(r.solde)) + " " + devise);
+  const heures = formaterNombre(arrondir(Math.abs(r.heuresImpayees)));
+  if (r.tarifsMelanges) {
+    ecrire("solde-heures", "soit environ " + heures + " h au tarif actuel");
+  } else {
+    ecrire("solde-heures", "soit " + heures + " h");
+  }
+
+  ecrire("titre-cours", nomDuCours(cours()));
+
+  // Nom du répétiteur sous le titre (vide si non renseigné)
+  if (donnees.reglages.nom.trim() !== "") {
+    ecrire("sous-titre", "Répétiteur : " + donnees.reglages.nom.trim());
+  } else {
+    ecrire("sous-titre", "");
+  }
+
+  // Si le bloc « Payer » est ouvert, on le met à jour avec le nouveau solde
+  if (!document.getElementById("zone-paiement").hidden) {
+    remplirZonePaiement();
+  }
+
+  // Le récapitulatif à envoyer est toujours à jour
+  document.getElementById("recap-texte").value = construireMessage();
+
+  // Archive et rapports
+  afficherArchive();
+  afficherRapportMensuel();
+  afficherRapportAnnuel();
+
+  // Les trois petits chiffres
+  ecrire("total-heures", formaterHeures(r.totalHeures));
+  ecrire("montant-du", formaterNombre(r.montantDu) + " " + devise);
+  ecrire("total-paye", formaterNombre(r.totalPaye) + " " + devise);
+
+  // Les deux listes
+  const analyse = analyserCours(cours());
+  const aPayer = analyse.seances.filter(function (s) { return s.statut !== "soldee"; });
+  remplirListe("liste-seances", aPayer, function (s) {
+    const suite = s.statut === "partielle" ? " (reste " + formaterNombre(s.reste) + " " + devise + ")" : "";
+    return formaterDate(s.date) + " : " + formaterHeures(s.heures) + suite;
+  }, supprimerSeance, "Aucune séance en attente de paiement");
+  remplirListe("liste-paiements", donnees.paiements, function (p) {
+    return formaterDate(p.date) + " : " + formaterNombre(p.montant) + " " + devise;
+  }, supprimerPaiement);
+}
+
+// ---------- Suppression (étape 3) ----------
+
+// Supprime une séance après confirmation
+function supprimerSeance(id) {
+  if (!confirm("Supprimer cette séance ?")) {
+    return;   // l'utilisateur a annulé : on ne fait rien
+  }
+  // filter garde toutes les séances sauf celle qui porte cet id
+  cours().seances = cours().seances.filter(function (s) {
+    return s.id !== id;
+  });
+  actualiserDonnees();
+  sauvegarder();
+  afficherResume();
+}
+
+// Supprime un paiement après confirmation
+function supprimerPaiement(id) {
+  if (!confirm("Supprimer ce paiement ?")) {
+    return;
+  }
+  cours().paiements = cours().paiements.filter(function (p) {
+    return p.id !== id;
+  });
+  actualiserDonnees();
+  sauvegarder();
+  afficherResume();
+}
+
+
+// ---------- Formulaires (étape 3) ----------
+
+// Date du jour au format "2026-11-30", selon l'heure du téléphone
+function dateDuJour() {
+  const maintenant = new Date();
+  const annee = maintenant.getFullYear();
+  // getMonth() commence à 0 (janvier = 0), d'où le +1
+  // padStart(2, "0") ajoute un zéro devant : 5 devient "05"
+  const mois = String(maintenant.getMonth() + 1).padStart(2, "0");
+  const jour = String(maintenant.getDate()).padStart(2, "0");
+  return annee + "-" + mois + "-" + jour;
+}
+
+// Relie un formulaire de la page à la fonction qui enregistre.
+// Les deux formulaires (séance, paiement) fonctionnent pareil,
+// donc on écrit cette logique une seule fois.
+function brancherFormulaire(idFormulaire, idDate, idValeur, actionAjouter) {
+  const formulaire = document.getElementById(idFormulaire);
+  const champDate = document.getElementById(idDate);
+  const champValeur = document.getElementById(idValeur);
+
+  // La date du jour est préremplie
+  champDate.value = dateDuJour();
+
+  // Quand on clique sur « Enregistrer »
+  formulaire.addEventListener("submit", function (evenement) {
+    evenement.preventDefault();   // empêche la page de se recharger
+
+    // On tente d'enregistrer. actionAjouter renvoie true ou false.
+    const accepte = actionAjouter(champDate.value, Number(champValeur.value));
+
+    if (accepte) {
+      champValeur.value = "";          // on vide le champ pour la prochaine saisie
+      champDate.value = dateDuJour();  // et on remet la date du jour
+    } else {
+      alert("Vérifie la date et la valeur saisie.");
+    }
+  });
+}
+
+brancherFormulaire("form-seance", "seance-date", "seance-heures", ajouterSeance);
+brancherFormulaire("form-paiement", "paiement-date", "paiement-montant", ajouterPaiement);
+
+
+// ---------- Bouton « Payer » (étape 4) ----------
+
+// Montre ou cache le bloc qui indique où envoyer l'argent
+function basculerPaiement() {
+  const zone = document.getElementById("zone-paiement");
+  zone.hidden = !zone.hidden;   // hidden vaut true (caché) ou false (visible)
+  if (!zone.hidden) {
+    remplirZonePaiement();
+  }
+}
+
+// Remplit le bloc de paiement avec le solde et le numéro MoMo
+function remplirZonePaiement() {
+  const r = calculerSolde();
+  const reg = donnees.reglages;
+  const numero = reg.numeroMomo.trim();
+  const boutonCopier = document.getElementById("bouton-copier");
+
+  ecrire("copie-statut", "");   // on efface un ancien message de copie
+
+  // Pas de numéro enregistré : on l'explique au lieu d'afficher un vide
+  if (numero === "") {
+    ecrire("paiement-consigne", "Le numéro de paiement n'est pas encore renseigné. Le répétiteur peut l'ajouter dans les réglages.");
+    ecrire("paiement-numero", "");
+    ecrire("paiement-titulaire", "");
+    boutonCopier.hidden = true;
+    return;
+  }
+
+  // Phrase d'introduction selon que quelque chose reste à payer ou non
+  if (r.solde > 0) {
+    ecrire("paiement-consigne", "Reste à payer : " + formaterNombre(r.solde) + " " + reg.devise + ". Vous pouvez envoyer cette somme ou une partie, au numéro suivant :");
+  } else {
+    ecrire("paiement-consigne", "Rien à payer pour l'instant. Numéro de paiement :");
+  }
+
+  ecrire("paiement-numero", numero);
+  ecrire("paiement-titulaire", reg.nomMomo.trim() !== "" ? "Au nom de : " + reg.nomMomo.trim() : "");
+  boutonCopier.hidden = false;
+}
+
+// Copie le numéro dans le presse-papiers du téléphone
+function copierNumero() {
+  copierTexte(donnees.reglages.numeroMomo.trim(), "copie-statut", "Numéro copié.");
+}
+
+// Copie un texte dans le presse-papiers et écrit le résultat dans l'élément idStatut
+function copierTexte(texte, idStatut, messageSucces) {
+  const echec = "Copie impossible : faites-la à la main.";
+
+  // navigator.clipboard n'existe que sur les pages sécurisées (https)
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(texte).then(
+      function () { ecrire(idStatut, messageSucces); },
+      function () { ecrire(idStatut, echec); }
+    );
+  } else {
+    ecrire(idStatut, echec);
+  }
+}
+
+
+// ---------- Réglages (étape 4) ----------
+
+// Met dans les champs du formulaire les réglages actuels (profil + cours ouvert)
+function remplirFormulaireReglages() {
+  const c = cours();
+  document.getElementById("reg-nom").value = base.profil.nom;
+  document.getElementById("reg-devise").value = base.profil.devise;
+  document.getElementById("reg-momo").value = base.profil.numeroMomo;
+  document.getElementById("reg-momo-nom").value = base.profil.nomMomo;
+  document.getElementById("reg-eleve").value = c.eleve;
+  document.getElementById("reg-matiere").value = c.matiere;
+  document.getElementById("reg-tarif").value = c.tarifHoraire;
+  document.getElementById("reg-debut").value = c.dateDebut;
+  document.getElementById("reg-fin").value = c.dateFin;
+}
+
+// Relie le formulaire des réglages à la sauvegarde
+function brancherReglages() {
+  document.getElementById("form-reglages").addEventListener("submit", function (evenement) {
+    evenement.preventDefault();
+
+    const tarif = Number(document.getElementById("reg-tarif").value);
+    const devise = document.getElementById("reg-devise").value.trim();
+    if (!(tarif > 0) || devise === "") {
+      ecrire("reglages-statut", "Vérifie le tarif et la devise.");
+      return;
+    }
+
+    // Le profil est commun à tous les cours
+    base.profil.nom = document.getElementById("reg-nom").value.trim();
+    base.profil.devise = devise;
+    base.profil.numeroMomo = document.getElementById("reg-momo").value.trim();
+    base.profil.nomMomo = document.getElementById("reg-momo-nom").value.trim();
+
+    // Ces réglages-ci ne concernent que le cours ouvert
+    const c = cours();
+    c.eleve = document.getElementById("reg-eleve").value.trim();
+    c.matiere = document.getElementById("reg-matiere").value.trim();
+    c.tarifHoraire = tarif;
+    c.dateDebut = document.getElementById("reg-debut").value;
+    c.dateFin = document.getElementById("reg-fin").value;
+
+    sauvegarder();
+    actualiserDonnees();
+    afficherResume();
+    ecrire("reglages-statut", "Réglages enregistrés. Les séances déjà saisies gardent leur ancien tarif.");
+  });
+}
+
+document.getElementById("bouton-payer").addEventListener("click", basculerPaiement);
+document.getElementById("bouton-copier").addEventListener("click", copierNumero);
+brancherReglages();
+
+
+// ---------- Écrans et cours multiples (étape 6) ----------
+
+// Montre un seul des trois écrans : "vue-bienvenue", "vue-accueil" ou "vue-cours"
+function montrerVue(nom) {
+  for (const id of ["vue-bienvenue", "vue-accueil", "vue-cours", "vue-recus", "vue-parent"]) {
+    document.getElementById(id).hidden = (id !== nom);
+  }
+}
+
+// Nom affiché d'un cours : "Maths — Awa" (ou ce qui est renseigné)
+function nomDuCours(c) {
+  const morceaux = [c.matiere, c.eleve].filter(function (m) { return m && m.trim() !== ""; });
+  return morceaux.length > 0 ? morceaux.join(" — ") : "Cours sans nom";
+}
+
+// Ce qu'il reste à payer sur un cours (même logique que calculerSolde)
+function soldeDuCours(c) {
+  const du = c.seances.reduce(function (somme, s) {
+    return somme + s.heures * (s.tarif !== undefined ? s.tarif : c.tarifHoraire);
+  }, 0);
+  const paye = c.paiements.reduce(function (somme, p) { return somme + p.montant; }, 0);
+  return du - paye;
+}
+
+// Écran d'accueil : la liste des cours et leur solde
+function afficherAccueil() {
+  coursActif = null;
+  donnees = null;
+  ecrire("accueil-profil", "Répétiteur : " + base.profil.nom);
+  document.getElementById("nc-debut").value = dateDuJour();
+
+  const liste = document.getElementById("liste-cours");
+  liste.replaceChildren();
+  if (base.cours.length === 0) {
+    const vide = document.createElement("li");
+    vide.className = "vide";
+    vide.textContent = "Aucun cours : créez le premier ci-dessous";
+    liste.appendChild(vide);
+  }
+  for (const c of base.cours) {
+    const ligne = document.createElement("li");
+    ligne.className = "cliquable";
+    const nom = document.createElement("span");
+    nom.textContent = nomDuCours(c);
+    const solde = document.createElement("strong");
+    solde.textContent = formaterNombre(soldeDuCours(c)) + " " + base.profil.devise;
+    ligne.appendChild(nom);
+    ligne.appendChild(solde);
+    ligne.addEventListener("click", function () { ouvrirCours(c.id); });
+    liste.appendChild(ligne);
+  }
+  montrerVue("vue-accueil");
+}
+
+// Ouvre un cours : on prépare les données puis on affiche l'écran du cours
+function ouvrirCours(id) {
+  coursActif = id;
+  actualiserDonnees();
+  remplirFormulaireReglages();
+  document.getElementById("zone-paiement").hidden = true;
+  preparerRapports();
+  afficherResume();
+  montrerVue("vue-cours");
+}
+
+// Écran de bienvenue : enregistre le profil du répétiteur
+document.getElementById("form-profil").addEventListener("submit", function (evenement) {
+  evenement.preventDefault();
+  base.profil.nom = document.getElementById("pr-nom").value.trim();
+  base.profil.devise = document.getElementById("pr-devise").value.trim();
+  base.profil.numeroMomo = document.getElementById("pr-momo").value.trim();
+  base.profil.nomMomo = document.getElementById("pr-momo-nom").value.trim();
+  sauvegarder();
+  afficherAccueil();
+});
+
+// Formulaire « Nouveau cours »
+document.getElementById("form-cours").addEventListener("submit", function (evenement) {
+  evenement.preventDefault();
+  const tarif = Number(document.getElementById("nc-tarif").value);
+  if (!(tarif > 0)) {
+    alert("Vérifie le tarif.");
+    return;
+  }
+  const c = nouveauCours(
+    document.getElementById("nc-eleve").value.trim(),
+    document.getElementById("nc-matiere").value.trim(),
+    tarif,
+    document.getElementById("nc-debut").value
+  );
+  base.cours.push(c);
+  sauvegarder();
+  document.getElementById("form-cours").reset();
+  ouvrirCours(c.id);
+});
+
+document.getElementById("bouton-retour").addEventListener("click", afficherAccueil);
+
+// Au démarrage : bienvenue la toute première fois, sinon l'accueil
+function demarrer() {
+  // Quelqu'un a ouvert un lien de consultation : on affiche le suivi reçu
+  if (location.hash.indexOf("#c=") === 0) {
+    recevoirLien();
+    return;
+  }
+  if (base.profil.nom !== "") {
+    afficherAccueil();                          // un répétiteur
+  } else if (Object.keys(lireRecus()).length > 0) {
+    afficherRecus();                            // un parent qui a déjà reçu des suivis
+  } else {
+    montrerVue("vue-bienvenue");                // toute première utilisation
+  }
+}
+
+
+// ---------- Récapitulatif à envoyer (étape 5) ----------
+
+// Écrit un nombre d'heures avec la virgule française : 2.5 devient "2,5 h"
+function formaterHeures(h) {
+  return formaterNombre(arrondir(h)) + " h";
+}
+
+// Fabrique le message court envoyé au parent : le solde et le lien de consultation
+function construireMessage() {
+  const r = calculerSolde();
+  const devise = base.profil.devise;
+  const lignes = [];
+  lignes.push("Bonjour, voici le suivi des cours (" + nomDuCours(cours()) + ") au " + formaterDate(dateDuJour()) + ".");
+  if (r.solde > 0) {
+    lignes.push("Reste à payer : " + formaterNombre(arrondir(r.solde)) + " " + devise + ".");
+  } else if (r.solde < 0) {
+    lignes.push("Avance versée : " + formaterNombre(arrondir(-r.solde)) + " " + devise + ".");
+  } else {
+    lignes.push("Tout est réglé.");
+  }
+  lignes.push("");
+  lignes.push("Détail et paiement : " + construireLien());
+  return lignes.join("\n");
+}
+
+// Au-delà de cette longueur de lien, on n'ose pas passer par wa.me
+// (la limite exacte n'est pas documentée : on reste prudent)
+const LIMITE_LIEN = 3000;
+
+// Ouvre WhatsApp avec le message prêt à envoyer.
+// Aucun numéro n'est fixé : on choisit le contact dans WhatsApp.
+function envoyerTexte(message) {
+  const lien = "https://wa.me/?text=" + encodeURIComponent(message);
+
+  // Cas normal : le lien est assez court
+  if (lien.length <= LIMITE_LIEN) {
+    window.open(lien, "_blank");
+    return;
+  }
+
+  // Message trop long : on utilise le menu de partage du téléphone s'il existe
+  if (navigator.share) {
+    // Si l'utilisateur annule le partage, ce n'est pas une erreur à afficher
+    navigator.share({ text: message }).catch(function () {});
+    return;
+  }
+
+  // Dernier recours : on copie le message, à coller dans WhatsApp
+  copierTexte(message, "recap-statut", "Message long : il est copié. Ouvrez WhatsApp et collez-le.");
+}
+
+// Copie le récapitulatif pour le coller où l'on veut
+function copierMessage() {
+  copierTexte(construireMessage(), "recap-statut", "Message copié.");
+}
+
+document.getElementById("bouton-whatsapp").addEventListener("click", function () {
+  envoyerTexte(construireMessage());
+});
+document.getElementById("bouton-copier-recap").addEventListener("click", copierMessage);
+
+
+// ---------- Archive et rapports (étape 7) ----------
+
+// Compare deux éléments par date, puis par numéro (ordre chronologique)
+function chrono(a, b) {
+  return a.date.localeCompare(b.date) || a.id - b.id;
+}
+
+// Analyse un cours. Rien n'est stocké : tout se déduit du journal.
+// Les paiements règlent les séances de la plus ancienne à la plus récente.
+function analyserCours(c) {
+  // Séances dans l'ordre, avec leur valeur (heures x tarif de l'époque)
+  const seances = [...c.seances].sort(chrono).map(function (s) {
+    const tarif = s.tarif !== undefined ? s.tarif : c.tarifHoraire;
+    return { id: s.id, date: s.date, heures: s.heures, valeur: arrondir(s.heures * tarif) };
+  });
+  const paiements = [...c.paiements].sort(chrono);
+  const totalPaye = paiements.reduce(function (somme, p) { return somme + p.montant; }, 0);
+
+  // Pour chaque séance : la part déjà couverte par l'ensemble des paiements
+  let cumul = 0;   // valeur cumulée des séances précédentes
+  for (const s of seances) {
+    const avant = cumul;
+    cumul = arrondir(cumul + s.valeur);
+    s.finCumul = cumul;
+    const couvert = Math.min(Math.max(arrondir(totalPaye - avant), 0), s.valeur);
+    s.reste = arrondir(s.valeur - couvert);
+    s.statut = s.reste === 0 ? "soldee" : (couvert > 0 ? "partielle" : "ouverte");
+  }
+
+  // Archive : chaque paiement règle les séances qui se terminent dans sa tranche
+  let debutTranche = 0;
+  const archive = paiements.map(function (p) {
+    const finTranche = arrondir(debutTranche + p.montant);
+    const reglees = seances.filter(function (s) {
+      return s.statut === "soldee" && s.finCumul > debutTranche && s.finCumul <= finTranche;
+    });
+    debutTranche = finTranche;
+    return {
+      date: p.date, montant: p.montant,
+      heures: reglees.reduce(function (somme, s) { return somme + s.heures; }, 0),
+      du: reglees.length > 0 ? reglees[0].date : "",                      // première séance réglée
+      au: reglees.length > 0 ? reglees[reglees.length - 1].date : ""      // dernière séance réglée
+    };
+  });
+
+  return { seances: seances, archive: archive };
+}
+
+// Affiche l'archive du cours ouvert
+function afficherArchive() {
+  dessinerArchive(document.getElementById("liste-archive"),
+                  analyserCours(cours()).archive, base.profil.devise);
+}
+
+// Dessine une archive : une ligne par paiement, du plus récent au plus ancien
+function dessinerArchive(liste, archiveBrute, devise) {
+  liste.replaceChildren();
+  const archive = [...archiveBrute].reverse();   // copie inversée
+  if (archive.length === 0) {
+    ajouter(liste, "li", "Rien d'archivé pour l'instant", "vide");
+  }
+  for (const a of archive) {
+    let texte = formaterDate(a.date) + " : " + formaterNombre(a.montant) + " " + devise + " payés";
+    if (a.du !== "") {
+      texte += " pour " + formaterHeures(a.heures) + (a.du === a.au
+        ? " (séance du " + formaterDate(a.du) + ")"
+        : " (séances du " + formaterDate(a.du) + " au " + formaterDate(a.au) + ")");
+    } else {
+      texte += " (acompte : aucune séance soldée pour l'instant)";
+    }
+    ajouter(liste, "li", texte);
+  }
+}
+
+// ----- Dates -----
+
+function deuxChiffres(n) { return String(n).padStart(2, "0"); }
+
+// "2026-11-23" devient un objet Date (à midi, pour éviter les décalages d'heure)
+function dateDe(iso) {
+  const p = iso.split("-");
+  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12);
+}
+
+// Un objet Date devient "2026-11-23"
+function isoDe(date) {
+  return date.getFullYear() + "-" + deuxChiffres(date.getMonth() + 1) + "-" + deuxChiffres(date.getDate());
+}
+
+// Le lundi de la semaine d'une date (les semaines vont du lundi au dimanche)
+function lundiDe(iso) {
+  const d = dateDe(iso);
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7);   // getDay() : dimanche = 0, donc (jour + 6) % 7 donne lundi = 0
+  return isoDe(d);
+}
+
+// "2026-11" devient "novembre 2026"
+const NOMS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+                   "août", "septembre", "octobre", "novembre", "décembre"];
+function nomDuMois(mois) {
+  return NOMS_MOIS[Number(mois.slice(5, 7)) - 1] + " " + mois.slice(0, 4);
+}
+
+// "2026-11" devient "2026-12"
+function moisSuivant(mois) {
+  const a = Number(mois.slice(0, 4));
+  const n = Number(mois.slice(5, 7));
+  return n === 12 ? (a + 1) + "-01" : a + "-" + deuxChiffres(n + 1);
+}
+
+// L'année scolaire d'une date : 2026 signifie septembre 2026 à août 2027
+function anneeScolaireDe(iso) {
+  const annee = Number(iso.slice(0, 4));
+  return Number(iso.slice(5, 7)) >= 9 ? annee : annee - 1;
+}
+
+// ----- Affichage des rapports -----
+
+// Ajoute un élément (paragraphe, ligne de liste…) avec du texte dans un conteneur
+function ajouter(conteneur, balise, texte, classe) {
+  const element = document.createElement(balise);
+  element.textContent = texte;
+  if (classe) { element.className = classe; }
+  conteneur.appendChild(element);
+}
+
+// Remplit la liste des années scolaires et choisit le mois courant
+function preparerRapports() {
+  const c = cours();
+  const aujourdhui = dateDuJour();
+  document.getElementById("rap-mois").value = aujourdhui.slice(0, 7);
+
+  const courante = anneeScolaireDe(aujourdhui);
+  const premiere = c.dateDebut ? Math.min(anneeScolaireDe(c.dateDebut), courante) : courante;
+  const choix = document.getElementById("rap-annee");
+  choix.replaceChildren();
+  for (let a = premiere; a <= courante; a++) {
+    const option = document.createElement("option");
+    option.value = String(a);
+    option.textContent = "Septembre " + a + " – août " + (a + 1);
+    choix.appendChild(option);
+  }
+  choix.value = String(courante);
+}
+
+const ICONES = { soldee: "✓", partielle: "◐", ouverte: "•" };
+
+// Rapport d'un mois, semaine par semaine (toutes les semaines qui touchent le mois)
+function afficherRapportMensuel() {
+  const mois = document.getElementById("rap-mois").value;   // "2026-11"
+  dessinerRapportMensuel(document.getElementById("rapport-mensuel"),
+                         analyserCours(cours()).seances, mois, base.profil.devise);
+}
+
+// Dessine le rapport d'un mois dans "zone" à partir d'une liste de séances.
+// Le même dessin sert à l'écran du répétiteur et à celui du parent.
+function dessinerRapportMensuel(zone, toutesLesSeances, mois, devise) {
+  zone.replaceChildren();
+  if (!mois) { return; }
+
+  const seances = toutesLesSeances.filter(function (s) {
+    return s.date.slice(0, 7) === mois;
+  });
+
+  const dernierJour = new Date(Number(mois.slice(0, 4)), Number(mois.slice(5, 7)), 0, 12);
+  let lundi = dateDe(lundiDe(mois + "-01"));
+  let numero = 1;
+  let totalHeures = 0;
+  let totalMontant = 0;
+
+  // On parcourt les lundis, de la première semaine jusqu'à la fin du mois
+  while (lundi <= dernierJour) {
+    const cle = isoDe(lundi);
+    const deLaSemaine = seances.filter(function (s) { return lundiDe(s.date) === cle; });
+    const heures = deLaSemaine.reduce(function (somme, s) { return somme + s.heures; }, 0);
+    const montant = deLaSemaine.reduce(function (somme, s) { return somme + s.valeur; }, 0);
+    totalHeures += heures;
+    totalMontant += montant;
+
+    ajouter(zone, "h3", "Semaine " + numero + " (du " + formaterDate(cle) + ") : " + formaterHeures(heures) +
+                        (heures > 0 ? " (" + formaterNombre(arrondir(montant)) + " " + devise + ")" : ""));
+    if (deLaSemaine.length === 0) {
+      ajouter(zone, "p", "Aucune séance", "ligne petit");
+    }
+    for (const s of deLaSemaine) {
+      ajouter(zone, "p", ICONES[s.statut] + " " + formaterDate(s.date) + " : " + formaterHeures(s.heures), "ligne");
+    }
+    lundi.setDate(lundi.getDate() + 7);
+    numero++;
+  }
+
+  ajouter(zone, "p", "Total " + nomDuMois(mois) + " : " + formaterHeures(totalHeures) +
+                     " (" + formaterNombre(arrondir(totalMontant)) + " " + devise + ")", "total");
+  ajouter(zone, "p", "✓ payée   ◐ payée en partie   • à payer", "petit");
+}
+
+// Rapport d'une année scolaire, mois par mois
+function afficherRapportAnnuel() {
+  const c = cours();
+  const devise = base.profil.devise;
+  const zone = document.getElementById("rapport-annuel");
+  zone.replaceChildren();
+  const annee = Number(document.getElementById("rap-annee").value);
+  if (!annee) { return; }
+
+  // L'année va du 1er septembre au 31 août, restreinte par les dates du cours
+  const debutAnnee = annee + "-09-01";
+  const finAnnee = (annee + 1) + "-08-31";
+  const debut = c.dateDebut && c.dateDebut > debutAnnee ? c.dateDebut : debutAnnee;
+  let fin = c.dateFin && c.dateFin < finAnnee ? c.dateFin : finAnnee;
+  const aujourdhui = dateDuJour();
+  if (fin > aujourdhui) { fin = aujourdhui; }   // pas de mois futurs
+  ajouter(zone, "p", "Période : du " + formaterDate(debut) + " au " + formaterDate(fin), "petit");
+
+  const seances = analyserCours(c).seances.filter(function (s) {
+    return s.date >= debutAnnee && s.date <= finAnnee;
+  });
+  let totalHeures = 0;
+  let totalMontant = 0;
+  let mois = debut.slice(0, 7);
+  while (mois <= fin.slice(0, 7)) {   // comparer "2026-11" et "2026-12" comme du texte fonctionne
+    const duMois = seances.filter(function (s) { return s.date.slice(0, 7) === mois; });
+    const heures = duMois.reduce(function (somme, s) { return somme + s.heures; }, 0);
+    const montant = duMois.reduce(function (somme, s) { return somme + s.valeur; }, 0);
+    totalHeures += heures;
+    totalMontant += montant;
+    ajouter(zone, "p", nomDuMois(mois) + " : " + formaterHeures(heures) +
+                       " (" + formaterNombre(arrondir(montant)) + " " + devise + ")", "ligne");
+    mois = moisSuivant(mois);
+  }
+
+  const paye = c.paiements
+    .filter(function (p) { return p.date >= debutAnnee && p.date <= finAnnee; })
+    .reduce(function (somme, p) { return somme + p.montant; }, 0);
+  ajouter(zone, "p", "Total : " + formaterHeures(totalHeures) + " (" + formaterNombre(arrondir(totalMontant)) + " " + devise + ")", "total");
+  ajouter(zone, "p", "Payé pendant cette année : " + formaterNombre(paye) + " " + devise, "ligne");
+}
+
+document.getElementById("rap-mois").addEventListener("change", afficherRapportMensuel);
+document.getElementById("rap-annee").addEventListener("change", afficherRapportAnnuel);
+
+
+// ---------- Lien de consultation et mode parent (étape 8) ----------
+
+// Le lien contient une photo de la situation, encodée dans la partie après le "#".
+// Cette partie n'est jamais envoyée à un serveur : elle reste dans le navigateur.
+
+// Texte vers base64 "sûr pour une adresse web" (les accents sont gérés)
+function versBase64Url(texte) {
+  const octets = new TextEncoder().encode(texte);
+  let binaire = "";
+  octets.forEach(function (o) { binaire += String.fromCharCode(o); });
+  return btoa(binaire).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+// Le chemin inverse
+function depuisBase64Url(codé) {
+  let b64 = codé.replace(/-/g, "+").replace(/_/g, "/");
+  while (b64.length % 4 !== 0) { b64 += "="; }
+  const binaire = atob(b64);
+  const octets = Uint8Array.from(binaire, function (ch) { return ch.charCodeAt(0); });
+  return new TextDecoder().decode(octets);
+}
+
+// La photo de la situation du cours ouvert. Les lignes sont des tableaux pour rester courtes :
+// seances = [date, heures, valeur, statut, reste]   archive = [date, montant, heures, du, au]
+// mois = [mois, heures, montant]
+function construireInstantane() {
+  const c = cours();
+  const analyse = analyserCours(c);
+  const r = calculerSolde();
+  const aujourdhui = dateDuJour();
+  const moisCourant = aujourdhui.slice(0, 7);
+  const precedent = dateDe(moisCourant + "-01");
+  precedent.setMonth(precedent.getMonth() - 1);
+  const moisPrecedent = isoDe(precedent).slice(0, 7);
+
+  // Les séances à payer, plus celles des deux derniers mois (pour le détail par semaine)
+  const gardees = analyse.seances.filter(function (s) {
+    const m = s.date.slice(0, 7);
+    return s.statut !== "soldee" || m === moisCourant || m === moisPrecedent;
+  }).map(function (s) { return [s.date, s.heures, s.valeur, s.statut, s.reste]; });
+
+  // Totaux de chaque mois de l'année scolaire en cours
+  const debutAnnee = anneeScolaireDe(aujourdhui) + "-09-01";
+  let m = (c.dateDebut && c.dateDebut > debutAnnee ? c.dateDebut : debutAnnee).slice(0, 7);
+  const mois = [];
+  while (m <= moisCourant) {
+    let h = 0;
+    let v = 0;
+    for (const s of analyse.seances) {
+      if (s.date.slice(0, 7) === m) { h += s.heures; v += s.valeur; }
+    }
+    mois.push([m, h, arrondir(v)]);
+    m = moisSuivant(m);
+  }
+
+  return {
+    v: 1, id: c.id, date: aujourdhui,
+    rep: { nom: base.profil.nom, momo: base.profil.numeroMomo, momoNom: base.profil.nomMomo, devise: base.profil.devise },
+    cours: { eleve: c.eleve, matiere: c.matiere },
+    tot: { heures: arrondir(r.totalHeures), du: arrondir(r.montantDu), paye: r.totalPaye, solde: arrondir(r.solde) },
+    seances: gardees,
+    archive: analyse.archive.map(function (a) { return [a.date, a.montant, a.heures, a.du, a.au]; }),
+    mois: mois
+  };
+}
+
+// L'adresse de l'appli + la photo de la situation
+function construireLien() {
+  return location.href.split("#")[0] + "#c=" + versBase64Url(JSON.stringify(construireInstantane()));
+}
+
+// ----- Côté parent -----
+
+const CLE_RECUS = "suivi-heures-recus";   // les suivis reçus, rangés à part des données du répétiteur
+let instantaneAffiche = null;
+
+function lireRecus() {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_RECUS)) || {};
+  } catch (erreur) {
+    return {};
+  }
+}
+
+// Vérifie qu'un lien reçu a bien la forme attendue (un lien peut être coupé ou modifié)
+function instantaneValide(i) {
+  return i && i.v === 1 && i.rep && typeof i.rep.nom === "string" && typeof i.rep.devise === "string" &&
+         i.cours && i.tot && typeof i.tot.solde === "number" &&
+         Array.isArray(i.seances) && Array.isArray(i.archive) && Array.isArray(i.mois);
+}
+
+// Un lien vient d'être ouvert : on lit la photo, on la garde, on l'affiche
+function recevoirLien() {
+  try {
+    const inst = JSON.parse(depuisBase64Url(location.hash.slice(3)));
+    if (!instantaneValide(inst)) { throw new Error("lien invalide"); }
+    const recus = lireRecus();
+    recus[inst.id + "|" + inst.rep.nom] = inst;   // un nouveau lien remplace l'ancien
+    localStorage.setItem(CLE_RECUS, JSON.stringify(recus));
+    history.replaceState(null, "", location.href.split("#")[0]);   // on retire le "#..." de l'adresse
+    afficherInstantane(inst);
+  } catch (erreur) {
+    alert("Ce lien n'est pas valide ou a été coupé. Demandez-en un nouveau au répétiteur.");
+    history.replaceState(null, "", location.href.split("#")[0]);
+    demarrer();
+  }
+}
+
+// Les lignes (tableaux) du lien redeviennent des objets
+function versSeance(r) { return { date: r[0], heures: r[1], valeur: r[2], statut: r[3], reste: r[4] }; }
+function versArchive(r) { return { date: r[0], montant: r[1], heures: r[2], du: r[3], au: r[4] }; }
+
+// Écran « Mes suivis » : la liste des suivis reçus
+function afficherRecus() {
+  const liste = document.getElementById("liste-recus");
+  liste.replaceChildren();
+  const recus = Object.values(lireRecus()).filter(instantaneValide)
+    .sort(function (a, b) { return b.date.localeCompare(a.date); });
+  for (const inst of recus) {
+    const ligne = document.createElement("li");
+    ligne.className = "cliquable";
+    const nom = document.createElement("span");
+    nom.textContent = nomDuCours(inst.cours) + " · " + inst.rep.nom;
+    const solde = document.createElement("strong");
+    solde.textContent = formaterNombre(inst.tot.solde) + " " + inst.rep.devise;
+    ligne.appendChild(nom);
+    ligne.appendChild(solde);
+    ligne.addEventListener("click", function () { afficherInstantane(inst); });
+    liste.appendChild(ligne);
+  }
+  // Le bouton du bas : un répétiteur revient à ses cours, sinon on propose de devenir répétiteur
+  document.getElementById("bouton-je-suis-repetiteur").textContent =
+    base.profil.nom !== "" ? "Retour à mes cours" : "Je suis répétiteur";
+  montrerVue("vue-recus");
+}
+
+// Écran parent : un suivi, en lecture seule
+function afficherInstantane(inst) {
+  instantaneAffiche = inst;
+  const devise = inst.rep.devise;
+  ecrire("parent-titre", nomDuCours(inst.cours));
+  ecrire("parent-sous-titre", "Répétiteur : " + inst.rep.nom + " · Situation au " + formaterDate(inst.date));
+  ecrire("parent-solde-libelle", inst.tot.solde < 0 ? "Avance versée" : "Reste à payer");
+  ecrire("parent-solde", formaterNombre(Math.abs(inst.tot.solde)) + " " + devise);
+  document.getElementById("parent-zone-paiement").hidden = true;
+
+  // Séances encore à payer (les plus anciennes d'abord)
+  const liste = document.getElementById("parent-seances");
+  liste.replaceChildren();
+  const aPayer = inst.seances.map(versSeance).filter(function (s) { return s.statut !== "soldee"; });
+  if (aPayer.length === 0) {
+    ajouter(liste, "li", "Aucune séance en attente de paiement", "vide");
+  }
+  for (const s of aPayer) {
+    const suite = s.statut === "partielle" ? " (reste " + formaterNombre(s.reste) + " " + devise + ")" : "";
+    ajouter(liste, "li", formaterDate(s.date) + " : " + formaterHeures(s.heures) + suite);
+  }
+
+  dessinerArchive(document.getElementById("parent-archive"), inst.archive.map(versArchive), devise);
+
+  document.getElementById("parent-mois").value = inst.date.slice(0, 7);
+  dessinerRapportParent();
+
+  // Totaux par mois
+  const zone = document.getElementById("parent-totaux");
+  zone.replaceChildren();
+  let totalHeures = 0;
+  let totalMontant = 0;
+  for (const ligneMois of inst.mois) {
+    totalHeures += ligneMois[1];
+    totalMontant += ligneMois[2];
+    ajouter(zone, "p", nomDuMois(ligneMois[0]) + " : " + formaterHeures(ligneMois[1]) +
+                       " (" + formaterNombre(ligneMois[2]) + " " + devise + ")", "ligne");
+  }
+  ajouter(zone, "p", "Total : " + formaterHeures(totalHeures) + " (" + formaterNombre(arrondir(totalMontant)) + " " + devise + ")", "total");
+
+  montrerVue("vue-parent");
+}
+
+// Le détail du mois choisi, semaine par semaine
+function dessinerRapportParent() {
+  dessinerRapportMensuel(document.getElementById("parent-rapport"),
+                         instantaneAffiche.seances.map(versSeance),
+                         document.getElementById("parent-mois").value, instantaneAffiche.rep.devise);
+}
+
+// Le bouton « Payer » du parent
+function basculerPaiementParent() {
+  const zone = document.getElementById("parent-zone-paiement");
+  zone.hidden = !zone.hidden;
+  if (zone.hidden) { return; }
+
+  const inst = instantaneAffiche;
+  const numero = inst.rep.momo.trim();
+  const boutonCopier = document.getElementById("parent-bouton-copier");
+  ecrire("parent-copie-statut", "");
+
+  if (numero === "") {
+    ecrire("parent-consigne", "Le répétiteur n'a pas renseigné de numéro de paiement : contactez-le directement.");
+    ecrire("parent-numero", "");
+    ecrire("parent-titulaire", "");
+    boutonCopier.hidden = true;
+    return;
+  }
+  if (inst.tot.solde > 0) {
+    ecrire("parent-consigne", "Reste à payer : " + formaterNombre(inst.tot.solde) + " " + inst.rep.devise +
+                              ". Vous pouvez envoyer cette somme ou une partie, au numéro suivant :");
+  } else {
+    ecrire("parent-consigne", "Rien à payer pour l'instant. Numéro de paiement :");
+  }
+  ecrire("parent-numero", numero);
+  ecrire("parent-titulaire", inst.rep.momoNom.trim() !== "" ? "Au nom de : " + inst.rep.momoNom.trim() : "");
+  boutonCopier.hidden = false;
+}
+
+document.getElementById("parent-bouton-payer").addEventListener("click", basculerPaiementParent);
+document.getElementById("parent-bouton-copier").addEventListener("click", function () {
+  copierTexte(instantaneAffiche.rep.momo.trim(), "parent-copie-statut", "Numéro copié.");
+});
+document.getElementById("parent-mois").addEventListener("change", dessinerRapportParent);
+document.getElementById("bouton-retour-recus").addEventListener("click", afficherRecus);
+document.getElementById("bouton-je-suis-repetiteur").addEventListener("click", function () {
+  if (base.profil.nom !== "") { afficherAccueil(); } else { montrerVue("vue-bienvenue"); }
+});
+// Un nouveau lien ouvert alors que l'appli est déjà affichée
+window.addEventListener("hashchange", function () {
+  if (location.hash.indexOf("#c=") === 0) { recevoirLien(); }
+});
+
+
+// Au chargement de la page
+demarrer();
+
+// Active le mode hors ligne et l'installation sur téléphone.
+// Cela ne marche que sur une page en https (ou en local pour les tests).
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js");
+}
