@@ -4,7 +4,7 @@
 
 // Changez ce nom à chaque nouvelle version de l'appli.
 // L'ancien cache est alors supprimé et les téléphones récupèrent les nouveaux fichiers.
-const VERSION = "suivi-heures-v2";
+const VERSION = "suivi-heures-v3";
 
 // Les fichiers gardés en mémoire pour le mode hors ligne
 const FICHIERS = [

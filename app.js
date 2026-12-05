@@ -1036,6 +1036,22 @@ function afficherRecus() {
     solde.textContent = formaterNombre(inst.tot.solde) + " " + inst.rep.devise;
     ligne.appendChild(nom);
     ligne.appendChild(solde);
+
+    // Croix pour retirer ce suivi de la liste
+    const retirer = document.createElement("button");
+    retirer.type = "button";
+    retirer.className = "supprimer";
+    retirer.textContent = "✕";
+    retirer.setAttribute("aria-label", "Retirer ce suivi");
+    retirer.addEventListener("click", function (evenement) {
+      evenement.stopPropagation();   // évite d'ouvrir le suivi en même temps
+      if (!confirm("Retirer ce suivi de la liste ?")) { return; }
+      const recus = lireRecus();
+      delete recus[inst.id + "|" + inst.rep.nom];   // même clé que dans recevoirLien
+      localStorage.setItem(CLE_RECUS, JSON.stringify(recus));
+      afficherRecus();
+    });
+    ligne.appendChild(retirer);
     ligne.addEventListener("click", function () { afficherInstantane(inst); });
     liste.appendChild(ligne);
   }
@@ -1247,6 +1263,26 @@ document.getElementById("fichier-restauration").addEventListener("change", funct
   const fichier = evenement.target.files[0];
   if (fichier) { restaurerFichier(fichier); }
   evenement.target.value = "";   // permet de choisir deux fois le même fichier
+});
+
+// Efface toutes les données de l'appli sur cet appareil, après une double confirmation.
+// On ne supprime que les données de l'appli : les autres sites du même domaine ne sont pas touchés.
+document.getElementById("bouton-tout-effacer").addEventListener("click", function () {
+  if (!confirm("Effacer TOUTES les données de l'application sur cet appareil (profil, cours, séances, paiements, suivis reçus) ? " +
+               "Cette action est irréversible.")) {
+    return;
+  }
+  if (!confirm("Dernière confirmation : tout sera effacé. Continuer ?")) {
+    return;
+  }
+  localStorage.removeItem(CLE_STOCKAGE);
+  localStorage.removeItem(CLE_RECUS);
+  localStorage.removeItem(CLE_META);
+  base = baseVide();          // on repart de zéro en mémoire aussi
+  coursActif = null;
+  donnees = null;
+  instantaneAffiche = null;
+  demarrer();                 // retour à l'écran de bienvenue
 });
 
 // Supprime le cours ouvert, après confirmation
