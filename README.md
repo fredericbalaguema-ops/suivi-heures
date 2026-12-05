@@ -16,7 +16,7 @@ Elle fonctionne sans serveur, sans compte et sans publicité. Les données reste
 - Un répétiteur peut suivre **plusieurs élèves**, chacun avec son tarif, sa matière et sa date de début. Plusieurs répétiteurs peuvent suivre le même élève, chacun avec sa propre installation.
 
 ## Essayer
-
+Application en ligne : https://fredericbalaguema-ops.github.io/suivi-heures/
 Ouvrez l'adresse de l'application dans le navigateur de votre téléphone (voir « Mise en ligne » pour obtenir la vôtre), puis installez-la sur l'écran d'accueil.
 
 **Installer.** Android (Chrome) : menu ⋮, puis « Installer l'application » ou « Ajouter à l'écran d'accueil ». iPhone (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».
