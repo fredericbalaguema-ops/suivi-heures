@@ -193,3 +193,7 @@ details.carte label { margin-top: 12px; }
 #parent-rapport h3 { font-size: 0.95rem; margin: 14px 0 4px; }
 #parent-zone-paiement p { margin: 8px 0; }
 #bouton-retour-recus { margin-bottom: 8px; }
+
+
+/* ===== Étape 10 : suppression ===== */
+button.danger { color: #e5484d; border-color: #e5484d; margin-top: 12px; }

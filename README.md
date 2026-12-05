@@ -7,7 +7,7 @@ Il n'y a ni serveur, ni compte, ni base de données : tout fonctionne dans le na
 ## Fonctionnement
 
 - **Un journal, pas un compteur.** On n'enregistre que des séances (date, heures) et des paiements (date, montant). Le solde, l'archive et les rapports se recalculent à chaque affichage. Corriger une erreur ne fausse donc rien.
-- **Plusieurs cours.** Un répétiteur peut suivre plusieurs élèves ou matières, chacun avec son tarif et sa date de début.
+- **Plusieurs cours.** Un répétiteur peut suivre plusieurs élèves ou matières, chacun avec son tarif et sa date de début. Un cours peut être supprimé depuis ses réglages.
 - **Archive automatique.** Les paiements règlent les séances de la plus ancienne à la plus récente. Une séance entièrement réglée passe en archive.
 - **Rapports.** Le rapport mensuel est découpé en semaines (du lundi au dimanche). Le rapport annuel suit l'année scolaire, de septembre à août.
 - **Lien de consultation.** Le bouton d'envoi crée un lien qui contient une photo de la situation (nom du répétiteur, numéro Mobile Money, séances, archive, totaux). Le parent l'ouvre et voit une page en lecture seule, avec un bouton « Payer » qui affiche le numéro. Le paiement se fait hors de l'application, avec l'opérateur.
@@ -29,7 +29,7 @@ Il n'y a ni serveur, ni compte, ni base de données : tout fonctionne dans le na
 - Le lien de consultation est une **photo à la date d'envoi**, pas une vue en direct. Après chaque semaine ou chaque paiement, envoyez un nouveau lien : il remplace l'ancien chez le parent.
 - Quiconque reçoit le lien peut lire son contenu (nom, numéro de paiement, heures, prénom de l'élève). Ne le diffusez pas hors de la famille.
 - Le parent ne peut rien modifier : ce qu'il voit est une copie.
-- **Pas encore de sauvegarde.** Si le navigateur est vidé ou le téléphone perdu, l'historique est perdu. Une fonction de sauvegarde et de restauration est prévue.
+- **Faites des sauvegardes.** Si le navigateur est vidé ou le téléphone perdu, l'historique disparaît. Le bouton « Sauvegarder » de l'accueil crée un fichier à garder (WhatsApp, Drive, e-mail) ; « Restaurer » le recharge, y compris sur un autre téléphone. L'accueil rappelle la date de la dernière sauvegarde.
 - Sur iPhone, à notre connaissance, une page ouverte dans Safari et la même page installée sur l'écran d'accueil ne partagent pas leurs données. Installez l'application avant de saisir ou de recevoir des suivis, et utilisez-la ensuite depuis l'écran d'accueil.
 
 ## Mise en ligne avec GitHub Pages

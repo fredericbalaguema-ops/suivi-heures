@@ -56,6 +56,16 @@
           <button type="submit">Créer le cours</button>
         </form>
       </section>
+
+      <section class="carte">
+        <h2>Sauvegarde</h2>
+        <p id="sauvegarde-etat" class="petit"></p>
+        <div class="actions">
+          <button type="button" id="bouton-sauvegarder" class="principal">Sauvegarder</button>
+          <button type="button" id="bouton-restaurer" class="secondaire">Restaurer</button>
+        </div>
+        <input type="file" id="fichier-restauration" accept=".json,application/json" hidden>
+      </section>
     </section>
 
     <!-- Écran parent : liste des suivis reçus -->
@@ -248,6 +258,7 @@
         <button type="submit">Enregistrer les réglages</button>
         <p id="reglages-statut" class="petit"></p>
       </form>
+      <button type="button" id="bouton-supprimer-cours" class="secondaire danger">Supprimer ce cours</button>
     </details>
     </div>
   </main>

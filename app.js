@@ -540,6 +540,7 @@ function afficherAccueil() {
     ligne.addEventListener("click", function () { ouvrirCours(c.id); });
     liste.appendChild(ligne);
   }
+  afficherEtatSauvegarde();
   montrerVue("vue-accueil");
 }
 
@@ -1135,6 +1136,129 @@ document.getElementById("bouton-je-suis-repetiteur").addEventListener("click", f
 // Un nouveau lien ouvert alors que l'appli est déjà affichée
 window.addEventListener("hashchange", function () {
   if (location.hash.indexOf("#c=") === 0) { recevoirLien(); }
+});
+
+
+// ---------- Sauvegarde, restauration, suppression d'un cours (étape 10) ----------
+
+const CLE_META = "suivi-heures-meta";   // petite note : date de la dernière sauvegarde
+
+function lireMeta() {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_META)) || {};
+  } catch (erreur) {
+    return {};
+  }
+}
+
+// Écrit sur l'accueil quand a eu lieu la dernière sauvegarde
+function afficherEtatSauvegarde() {
+  const derniere = lireMeta().derniereSauvegarde;   // "2026-12-05", ou rien
+  let texte = "";
+  if (derniere) {
+    texte = "Dernière sauvegarde : " + formaterDate(derniere);
+    // Nombre de jours écoulés (on arrondit à cause des changements d'heure)
+    const jours = Math.round((dateDe(dateDuJour()) - dateDe(derniere)) / 86400000);
+    if (jours > 30) { texte += ". Elle date de plus d'un mois : pensez à en refaire une."; }
+  } else if (base.cours.length > 0) {
+    texte = "Aucune sauvegarde pour l'instant : pensez à en faire une.";
+  }
+  ecrire("sauvegarde-etat", texte);
+}
+
+// Note la date de la sauvegarde qui vient d'être faite
+function marquerSauvegarde() {
+  const meta = lireMeta();
+  meta.derniereSauvegarde = dateDuJour();
+  localStorage.setItem(CLE_META, JSON.stringify(meta));
+  afficherEtatSauvegarde();
+}
+
+// Télécharge un fichier (solution de repli quand le partage n'existe pas)
+function telechargerFichier(fichier) {
+  const adresse = URL.createObjectURL(fichier);
+  const lien = document.createElement("a");
+  lien.href = adresse;
+  lien.download = fichier.name;
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  setTimeout(function () { URL.revokeObjectURL(adresse); }, 1000);
+  marquerSauvegarde();
+}
+
+// Crée le fichier de sauvegarde, puis le partage ou le télécharge
+function sauvegarderFichier() {
+  const contenu = JSON.stringify({
+    app: "suivi-heures", format: 1, date: dateDuJour(),
+    base: base,            // le profil et tous les cours
+    recus: lireRecus()     // les suivis reçus (côté parent)
+  });
+  const nom = "suivi-heures-" + dateDuJour() + ".json";
+  const fichier = new File([contenu], nom, { type: "application/json" });
+
+  // Sur téléphone : menu de partage (WhatsApp, Drive, e-mail...)
+  if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+    navigator.share({ files: [fichier], title: nom }).then(marquerSauvegarde, function (erreur) {
+      // Si l'utilisateur annule, on ne fait rien ; en cas de vrai problème, on télécharge
+      if (erreur && erreur.name !== "AbortError") { telechargerFichier(fichier); }
+    });
+    return;
+  }
+  telechargerFichier(fichier);
+}
+
+// Lit un fichier de sauvegarde et remplace les données du téléphone
+function restaurerFichier(fichier) {
+  const lecteur = new FileReader();
+  lecteur.onload = function () {
+    try {
+      const contenu = JSON.parse(lecteur.result);
+      // On vérifie que c'est bien une sauvegarde de cette appli, au bon format
+      if (contenu.app !== "suivi-heures" || !contenu.base || contenu.base.version !== 2 ||
+          !contenu.base.profil || !Array.isArray(contenu.base.cours)) {
+        throw new Error("fichier invalide");
+      }
+      for (const c of contenu.base.cours) {
+        if (!Array.isArray(c.seances) || !Array.isArray(c.paiements)) { throw new Error("cours invalide"); }
+      }
+      const date = typeof contenu.date === "string" ? formaterDate(contenu.date) : "date inconnue";
+      if (!confirm("Remplacer toutes les données de ce téléphone par cette sauvegarde (" +
+                   contenu.base.cours.length + " cours, du " + date + ") ?")) {
+        return;
+      }
+      base = contenu.base;
+      sauvegarder();
+      localStorage.setItem(CLE_RECUS, JSON.stringify(contenu.recus || {}));
+      alert("Sauvegarde restaurée.");
+      demarrer();
+    } catch (erreur) {
+      alert("Ce fichier n'est pas une sauvegarde valide de cette application.");
+    }
+  };
+  lecteur.readAsText(fichier);
+}
+
+document.getElementById("bouton-sauvegarder").addEventListener("click", sauvegarderFichier);
+document.getElementById("bouton-restaurer").addEventListener("click", function () {
+  document.getElementById("fichier-restauration").click();   // ouvre le choix du fichier
+});
+document.getElementById("fichier-restauration").addEventListener("change", function (evenement) {
+  const fichier = evenement.target.files[0];
+  if (fichier) { restaurerFichier(fichier); }
+  evenement.target.value = "";   // permet de choisir deux fois le même fichier
+});
+
+// Supprime le cours ouvert, après confirmation
+document.getElementById("bouton-supprimer-cours").addEventListener("click", function () {
+  const c = cours();
+  if (!confirm("Supprimer définitivement « " + nomDuCours(c) + " » avec toutes ses séances et tous ses paiements ? " +
+               "Cette action est irréversible. Pensez à faire une sauvegarde avant.")) {
+    return;
+  }
+  base.cours = base.cours.filter(function (x) { return x.id !== c.id; });
+  sauvegarder();
+  afficherAccueil();
 });
 
 
