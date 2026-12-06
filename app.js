@@ -18,7 +18,7 @@ function baseVide() {
 function nouveauCours(eleve, matiere, tarif, dateDebut) {
   return {
     id: Date.now(), eleve: eleve, matiere: matiere, tarifHoraire: tarif,
-    dateDebut: dateDebut, dateFin: "", seances: [], paiements: [], creneaux: []
+    dateDebut: dateDebut, dateFin: "", seances: [], paiements: [], creneaux: [], annulations: []
   };
 }
 
@@ -91,9 +91,14 @@ function actualiserDonnees() {
 // ---------- Ajouter des événements ----------
 
 // Ajoute une séance. Renvoie true si c'est accepté, false sinon.
-function ajouterSeance(date, heures) {
+function ajouterSeance(date, heures, rattrapage) {
   // Contrôles : une date est obligatoire, et un nombre d'heures positif
   if (!date || !(heures > 0)) {
+    return false;
+  }
+  // Heures de rattrapage comprises dans cette séance (facultatif, jamais plus que les heures saisies)
+  const dontRattrapage = Number(rattrapage) || 0;
+  if (dontRattrapage < 0 || dontRattrapage > heures) {
     return false;
   }
 
@@ -101,6 +106,7 @@ function ajouterSeance(date, heures) {
     id: Date.now(),                // numéro unique, utile pour corriger plus tard
     date: date,                    // format "2026-11-23"
     heures: Number(heures),        // on s'assure que c'est bien un nombre
+    rattrapage: dontRattrapage,    // dont heures de rattrapage (0 si aucune)
     tarif: donnees.reglages.tarifHoraire   // tarif figé : un changement futur ne touche pas cette séance
   });
 
@@ -282,6 +288,7 @@ function afficherResume() {
   afficherRapportMensuel();
   afficherRapportAnnuel();
   afficherSeancesPrevues();
+  afficherARattraper();
   afficherCreneaux();
 
   // Les trois petits chiffres
@@ -371,7 +378,12 @@ function brancherFormulaire(idFormulaire, idDate, idValeur, actionAjouter) {
   });
 }
 
-brancherFormulaire("form-seance", "seance-date", "seance-heures", ajouterSeance);
+brancherFormulaire("form-seance", "seance-date", "seance-heures", function (date, heures) {
+  const champ = document.getElementById("seance-rattrapage");
+  const accepte = ajouterSeance(date, heures, champ.value);   // le rattrapage vient du champ en plus
+  if (accepte) { champ.value = ""; }
+  return accepte;
+});
 brancherFormulaire("form-paiement", "paiement-date", "paiement-montant", ajouterPaiement);
 
 
@@ -683,7 +695,7 @@ function analyserCours(c) {
   // Séances dans l'ordre, avec leur valeur (heures x tarif de l'époque)
   const seances = [...c.seances].sort(chrono).map(function (s) {
     const tarif = s.tarif !== undefined ? s.tarif : c.tarifHoraire;
-    return { id: s.id, date: s.date, heures: s.heures, valeur: arrondir(s.heures * tarif) };
+    return { id: s.id, date: s.date, heures: s.heures, rattrapage: s.rattrapage || 0, valeur: arrondir(s.heures * tarif) };
   });
   const paiements = [...c.paiements].sort(chrono);
   const totalPaye = paiements.reduce(function (somme, p) { return somme + p.montant; }, 0);
@@ -855,7 +867,8 @@ function dessinerRapportMensuel(zone, toutesLesSeances, mois, devise) {
       ajouter(zone, "p", "Aucune séance", "ligne petit");
     }
     for (const s of deLaSemaine) {
-      ajouter(zone, "p", ICONES[s.statut] + " " + formaterDate(s.date) + " : " + formaterHeures(s.heures), "ligne");
+      ajouter(zone, "p", ICONES[s.statut] + " " + formaterDate(s.date) + " : " + formaterHeures(s.heures) +
+                         (s.rattrapage > 0 ? " (dont " + formaterHeures(s.rattrapage) + " de rattrapage)" : ""), "ligne");
     }
     lundi.setDate(lundi.getDate() + 7);
     numero++;
@@ -951,7 +964,7 @@ function construireInstantane() {
   const gardees = analyse.seances.filter(function (s) {
     const m = s.date.slice(0, 7);
     return s.statut !== "soldee" || m === moisCourant || m === moisPrecedent;
-  }).map(function (s) { return [s.date, s.heures, s.valeur, s.statut, s.reste]; });
+  }).map(function (s) { return [s.date, s.heures, s.valeur, s.statut, s.reste, s.rattrapage]; });
 
   // Totaux de chaque mois de l'année scolaire en cours
   const debutAnnee = anneeScolaireDe(aujourdhui) + "-09-01";
@@ -1021,7 +1034,7 @@ function recevoirLien() {
 }
 
 // Les lignes (tableaux) du lien redeviennent des objets
-function versSeance(r) { return { date: r[0], heures: r[1], valeur: r[2], statut: r[3], reste: r[4] }; }
+function versSeance(r) { return { date: r[0], heures: r[1], valeur: r[2], statut: r[3], reste: r[4], rattrapage: r[5] || 0 }; }
 function versArchive(r) { return { date: r[0], montant: r[1], heures: r[2], du: r[3], au: r[4] }; }
 
 // Écran « Mes suivis » : la liste des suivis reçus
@@ -1327,6 +1340,31 @@ function creneauxTries(c) {
   });
 }
 
+// ----- Annulations et rattrapages -----
+
+function annulationsDe(c) {
+  return c.annulations || [];
+}
+
+// Heures annulées, heures déjà rattrapées, et ce qu'il reste à rattraper (jamais négatif).
+// Cela n'a aucun effet sur l'argent : seules les séances saisies sont payées.
+function heuresARattraper(c) {
+  const annulees = annulationsDe(c).reduce(function (somme, a) { return somme + a.heures; }, 0);
+  const rattrapees = c.seances.reduce(function (somme, s) { return somme + (s.rattrapage || 0); }, 0);
+  return { annulees: annulees, rattrapees: rattrapees, reste: Math.max(0, arrondir(annulees - rattrapees)) };
+}
+
+// Écrit la ligne « À rattraper » (vide tant qu'aucune séance n'a été annulée)
+function afficherARattraper() {
+  const r = heuresARattraper(cours());
+  let texte = "";
+  if (r.annulees > 0) {
+    texte = "À rattraper : " + formaterHeures(r.reste) + " (" + formaterHeures(r.annulees) +
+            " annulées, " + formaterHeures(r.rattrapees) + " déjà rattrapées)";
+  }
+  ecrire("a-rattraper", texte);
+}
+
 // ----- Dans un cours : créneaux et séances prévues -----
 
 // La liste des créneaux du cours ouvert, avec une croix pour en retirer un
@@ -1395,20 +1433,52 @@ function afficherSeancesPrevues() {
     texte.textContent = JOURS[o.cr.jour - 1] + " " + formaterDate(o.date) + " : " + o.cr.debut +
                         " (" + formaterHeures(o.cr.duree) + ")";
     ligne.appendChild(texte);
+    const boutons = document.createElement("span");
+    boutons.className = "boutons";
 
+    // Cette occurrence a-t-elle été annulée ? (même date, même créneau)
+    const annulation = annulationsDe(c).find(function (a) { return a.date === o.date && a.creneau === o.cr.id; });
     const dejaSaisie = c.seances.some(function (s) { return s.date === o.date; });
+
     if (dejaSaisie) {
-      ajouter(ligne, "small", "✓ enregistrée");
-    } else if (o.date <= aujourdhui) {
-      const fait = document.createElement("button");
-      fait.type = "button";
-      fait.className = "fait";
-      fait.textContent = "Fait";
-      fait.addEventListener("click", function () { ajouterSeance(o.date, o.cr.duree); });
-      ligne.appendChild(fait);
+      ajouter(boutons, "small", "✓ enregistrée");
+    } else if (annulation) {
+      ajouter(boutons, "small", "annulée");
+      const retablir = document.createElement("button");
+      retablir.type = "button";
+      retablir.className = "annuler";
+      retablir.textContent = "Rétablir";
+      retablir.addEventListener("click", function () {
+        c.annulations = c.annulations.filter(function (a) { return a.id !== annulation.id; });
+        sauvegarder();
+        afficherResume();
+      });
+      boutons.appendChild(retablir);
     } else {
-      ajouter(ligne, "small", "à venir");
+      if (o.date <= aujourdhui) {
+        const fait = document.createElement("button");
+        fait.type = "button";
+        fait.className = "fait";
+        fait.textContent = "Fait";
+        fait.addEventListener("click", function () { ajouterSeance(o.date, o.cr.duree); });
+        boutons.appendChild(fait);
+      } else {
+        ajouter(boutons, "small", "à venir");
+      }
+      // On peut annuler une séance passée non faite, ou une séance à venir déjà connue comme annulée
+      const annuler = document.createElement("button");
+      annuler.type = "button";
+      annuler.className = "annuler";
+      annuler.textContent = "Annulée";
+      annuler.addEventListener("click", function () {
+        if (!c.annulations) { c.annulations = []; }   // cours créé avant cette fonction
+        c.annulations.push({ id: Date.now(), date: o.date, creneau: o.cr.id, heures: o.cr.duree });
+        sauvegarder();
+        afficherResume();
+      });
+      boutons.appendChild(annuler);
     }
+    ligne.appendChild(boutons);
     liste.appendChild(ligne);
   }
 }

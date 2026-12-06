@@ -16,7 +16,6 @@ Elle fonctionne sans serveur, sans compte et sans publicité. Les données reste
 - Un répétiteur peut suivre **plusieurs élèves**, chacun avec son tarif, sa matière et sa date de début. Plusieurs répétiteurs peuvent suivre le même élève, chacun avec sa propre installation.
 
 ## Essayer
-Application en ligne : https://fredericbalaguema-ops.github.io/suivi-heures/
 
 Ouvrez l'adresse de l'application dans le navigateur de votre téléphone (voir « Mise en ligne » pour obtenir la vôtre), puis installez-la sur l'écran d'accueil.
 
@@ -39,6 +38,7 @@ Un écran en lecture seule : le reste à payer, un bouton « Payer » qui affich
 - **Un journal, pas un compteur.** On n'enregistre que des séances (date, heures) et des paiements (date, montant). Le solde, l'archive et les rapports se recalculent à chaque affichage : corriger une erreur ne fausse rien.
 - **Archive automatique.** Les paiements règlent les séances de la plus ancienne à la plus récente. Une séance entièrement réglée passe en archive ; une séance réglée en partie reste visible avec son reste à payer.
 - **Emploi du temps (pour le répétiteur seulement).** Chaque cours peut avoir des créneaux hebdomadaires. L'écran du cours propose les séances prévues avec un bouton « Fait » qui les enregistre en un geste, et l'accueil exporte l'emploi du temps vers l'agenda du téléphone (fichier `.ics`) avec un rappel avant chaque cours : c'est l'agenda qui sonne, pas l'application.
+- **Séances annulées et rattrapages.** Un créneau annulé se marque « Annulée » et s'ajoute aux heures à rattraper. Quand une séance en contient, on l'indique à la saisie (« dont heures de rattrapage ») : le compteur « À rattraper » diminue et les rapports le signalent. L'argent n'est pas touché : seules les séances saisies sont payées.
 - **Tarif figé.** Chaque séance garde le tarif en vigueur le jour de sa saisie : changer de tarif ne modifie pas l'historique.
 - **Rapports.** Le rapport mensuel est découpé en semaines, du lundi au dimanche. Le rapport annuel suit l'année scolaire, de septembre à août.
 - **Lien de consultation.** Le lien contient une photo de la situation, encodée après le `#` de l'adresse, partie qui n'est jamais envoyée à un serveur.

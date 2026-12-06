@@ -173,6 +173,7 @@
     <!-- Séances prévues par l'emploi du temps -->
     <section>
       <h2>Séances prévues</h2>
+      <p id="a-rattraper" class="petit"></p>
       <ul id="liste-prevues"></ul>
     </section>
 
@@ -185,6 +186,9 @@
         </label>
         <label>Heures
           <input type="number" id="seance-heures" min="0" step="any" inputmode="decimal" placeholder="ex. 4" required>
+        </label>
+        <label>Dont heures de rattrapage (facultatif)
+          <input type="number" id="seance-rattrapage" min="0" step="any" inputmode="decimal" placeholder="ex. 4">
         </label>
         <button type="submit">Enregistrer</button>
       </form>
