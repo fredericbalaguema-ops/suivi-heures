@@ -18,7 +18,7 @@ function baseVide() {
 function nouveauCours(eleve, matiere, tarif, dateDebut) {
   return {
     id: Date.now(), eleve: eleve, matiere: matiere, tarifHoraire: tarif,
-    dateDebut: dateDebut, dateFin: "", seances: [], paiements: []
+    dateDebut: dateDebut, dateFin: "", seances: [], paiements: [], creneaux: []
   };
 }
 
@@ -281,6 +281,8 @@ function afficherResume() {
   afficherArchive();
   afficherRapportMensuel();
   afficherRapportAnnuel();
+  afficherSeancesPrevues();
+  afficherCreneaux();
 
   // Les trois petits chiffres
   ecrire("total-heures", formaterHeures(r.totalHeures));
@@ -540,6 +542,7 @@ function afficherAccueil() {
     ligne.addEventListener("click", function () { ouvrirCours(c.id); });
     liste.appendChild(ligne);
   }
+  afficherEmploiDuTemps();
   afficherEtatSauvegarde();
   montrerVue("vue-accueil");
 }
@@ -1191,7 +1194,7 @@ function marquerSauvegarde() {
 }
 
 // Télécharge un fichier (solution de repli quand le partage n'existe pas)
-function telechargerFichier(fichier) {
+function telechargerFichier(fichier, quandFini) {
   const adresse = URL.createObjectURL(fichier);
   const lien = document.createElement("a");
   lien.href = adresse;
@@ -1200,7 +1203,7 @@ function telechargerFichier(fichier) {
   lien.click();
   lien.remove();
   setTimeout(function () { URL.revokeObjectURL(adresse); }, 1000);
-  marquerSauvegarde();
+  if (quandFini) { quandFini(); }   // par exemple : noter la date de sauvegarde
 }
 
 // Crée le fichier de sauvegarde, puis le partage ou le télécharge
@@ -1217,11 +1220,11 @@ function sauvegarderFichier() {
   if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
     navigator.share({ files: [fichier], title: nom }).then(marquerSauvegarde, function (erreur) {
       // Si l'utilisateur annule, on ne fait rien ; en cas de vrai problème, on télécharge
-      if (erreur && erreur.name !== "AbortError") { telechargerFichier(fichier); }
+      if (erreur && erreur.name !== "AbortError") { telechargerFichier(fichier, marquerSauvegarde); }
     });
     return;
   }
-  telechargerFichier(fichier);
+  telechargerFichier(fichier, marquerSauvegarde);
 }
 
 // Lit un fichier de sauvegarde et remplace les données du téléphone
@@ -1295,6 +1298,240 @@ document.getElementById("bouton-supprimer-cours").addEventListener("click", func
   base.cours = base.cours.filter(function (x) { return x.id !== c.id; });
   sauvegarder();
   afficherAccueil();
+});
+
+
+// ---------- Emploi du temps et agenda (étape 12) ----------
+
+const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+const CODES_JOURS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];   // codes du format calendrier
+
+// Heure de fin d'un créneau : "17:00" + 2 h donne "19:00"
+function heureFin(debut, duree) {
+  const p = debut.split(":");
+  const total = (Number(p[0]) * 60 + Number(p[1]) + Math.round(duree * 60)) % 1440;
+  return deuxChiffres(Math.floor(total / 60)) + ":" + deuxChiffres(total % 60);
+}
+
+// La date, dans la semaine qui commence ce lundi, du jour numéro "jour" (1 = lundi)
+function dateDeLaSemaine(lundiISO, jour) {
+  const d = dateDe(lundiISO);
+  d.setDate(d.getDate() + jour - 1);
+  return isoDe(d);
+}
+
+// Les créneaux d'un cours, triés par jour puis par heure
+function creneauxTries(c) {
+  return [...(c.creneaux || [])].sort(function (a, b) {
+    return a.jour - b.jour || a.debut.localeCompare(b.debut);
+  });
+}
+
+// ----- Dans un cours : créneaux et séances prévues -----
+
+// La liste des créneaux du cours ouvert, avec une croix pour en retirer un
+function afficherCreneaux() {
+  const liste = document.getElementById("liste-creneaux");
+  liste.replaceChildren();
+  const creneaux = creneauxTries(cours());
+  if (creneaux.length === 0) {
+    ajouter(liste, "li", "Aucun créneau pour l'instant", "vide");
+  }
+  for (const cr of creneaux) {
+    const ligne = document.createElement("li");
+    const texte = document.createElement("span");
+    texte.textContent = JOURS[cr.jour - 1] + " : " + cr.debut + " à " + heureFin(cr.debut, cr.duree) +
+                        " (" + formaterHeures(cr.duree) + ")";
+    const retirer = document.createElement("button");
+    retirer.type = "button";
+    retirer.className = "supprimer";
+    retirer.textContent = "✕";
+    retirer.setAttribute("aria-label", "Supprimer ce créneau");
+    retirer.addEventListener("click", function () {
+      if (!confirm("Supprimer ce créneau ?")) { return; }
+      cours().creneaux = cours().creneaux.filter(function (x) { return x.id !== cr.id; });
+      sauvegarder();
+      afficherResume();
+    });
+    ligne.appendChild(texte);
+    ligne.appendChild(retirer);
+    liste.appendChild(ligne);
+  }
+}
+
+// Les séances prévues la semaine dernière et cette semaine.
+// Le bouton « Fait » enregistre la séance avec la durée prévue.
+function afficherSeancesPrevues() {
+  const c = cours();
+  const liste = document.getElementById("liste-prevues");
+  liste.replaceChildren();
+  const creneaux = creneauxTries(c);
+  if (creneaux.length === 0) {
+    ajouter(liste, "li", "Aucun créneau : ajoutez-en dans « Emploi du temps du cours »", "vide");
+    return;
+  }
+
+  const aujourdhui = dateDuJour();
+  const lundiCourant = lundiDe(aujourdhui);
+  const lundiPrecedent = dateDeLaSemaine(lundiCourant, -6);   // 7 jours avant
+
+  // Toutes les occurrences des deux semaines, dans l'ordre
+  const occurrences = [];
+  for (const lundi of [lundiPrecedent, lundiCourant]) {
+    for (const cr of creneaux) {
+      const date = dateDeLaSemaine(lundi, cr.jour);
+      if (c.dateDebut && date < c.dateDebut) { continue; }   // avant le début du cours
+      if (c.dateFin && date > c.dateFin) { continue; }       // après la fin du cours
+      occurrences.push({ date: date, cr: cr });
+    }
+  }
+  occurrences.sort(function (a, b) {
+    return a.date.localeCompare(b.date) || a.cr.debut.localeCompare(b.cr.debut);
+  });
+
+  for (const o of occurrences) {
+    const ligne = document.createElement("li");
+    const texte = document.createElement("span");
+    texte.textContent = JOURS[o.cr.jour - 1] + " " + formaterDate(o.date) + " : " + o.cr.debut +
+                        " (" + formaterHeures(o.cr.duree) + ")";
+    ligne.appendChild(texte);
+
+    const dejaSaisie = c.seances.some(function (s) { return s.date === o.date; });
+    if (dejaSaisie) {
+      ajouter(ligne, "small", "✓ enregistrée");
+    } else if (o.date <= aujourdhui) {
+      const fait = document.createElement("button");
+      fait.type = "button";
+      fait.className = "fait";
+      fait.textContent = "Fait";
+      fait.addEventListener("click", function () { ajouterSeance(o.date, o.cr.duree); });
+      ligne.appendChild(fait);
+    } else {
+      ajouter(ligne, "small", "à venir");
+    }
+    liste.appendChild(ligne);
+  }
+}
+
+document.getElementById("form-creneau").addEventListener("submit", function (evenement) {
+  evenement.preventDefault();
+  const jour = Number(document.getElementById("cr-jour").value);
+  const debut = document.getElementById("cr-debut").value;       // "17:00"
+  const duree = Number(document.getElementById("cr-duree").value);
+  if (!debut || !(duree > 0)) {
+    alert("Vérifie l'heure et la durée.");
+    return;
+  }
+  const c = cours();
+  if (!c.creneaux) { c.creneaux = []; }   // cours créé avant l'emploi du temps
+  c.creneaux.push({ id: Date.now(), jour: jour, debut: debut, duree: duree });
+  sauvegarder();
+  document.getElementById("cr-debut").value = "";
+  document.getElementById("cr-duree").value = "";
+  afficherResume();
+});
+
+// ----- Sur l'accueil : emploi du temps complet et export vers l'agenda -----
+
+// Le rappel choisi (en minutes avant le cours) ; 60 par défaut
+function rappelEnregistre() {
+  return typeof base.profil.rappelMinutes === "number" ? base.profil.rappelMinutes : 60;
+}
+
+// La semaine type, tous cours confondus
+function afficherEmploiDuTemps() {
+  const liste = document.getElementById("liste-emploi");
+  liste.replaceChildren();
+  document.getElementById("rappel-minutes").value = String(rappelEnregistre());
+
+  const lignes = [];
+  for (const c of base.cours) {
+    for (const cr of creneauxTries(c)) { lignes.push({ cr: cr, cours: c }); }
+  }
+  lignes.sort(function (a, b) {
+    return a.cr.jour - b.cr.jour || a.cr.debut.localeCompare(b.cr.debut);
+  });
+  if (lignes.length === 0) {
+    ajouter(liste, "li", "Aucun créneau : ajoutez-en dans un cours", "vide");
+  }
+  for (const l of lignes) {
+    ajouter(liste, "li", JOURS[l.cr.jour - 1] + " " + l.cr.debut + "–" + heureFin(l.cr.debut, l.cr.duree) +
+                         " · " + nomDuCours(l.cours));
+  }
+}
+
+// ----- Fichier de calendrier (.ics) -----
+
+// Échappe le texte pour le format calendrier (antislash, point-virgule, virgule, retour à la ligne)
+function echapperIcs(texte) {
+  return String(texte).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+}
+
+// "2026-12-08" + "17:00" (+ des minutes) donne "20261208T170000", en heure locale
+function dateHeureIcs(iso, heure, minutesEnPlus) {
+  const p = heure.split(":");
+  const d = new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)),
+                     Number(p[0]), Number(p[1]) + minutesEnPlus);
+  return d.getFullYear() + deuxChiffres(d.getMonth() + 1) + deuxChiffres(d.getDate()) + "T" +
+         deuxChiffres(d.getHours()) + deuxChiffres(d.getMinutes()) + "00";
+}
+
+// La première date, à partir de "depuisISO", qui tombe le jour demandé (1 = lundi)
+function prochainJour(depuisISO, jour) {
+  const d = dateDe(depuisISO);
+  const jourActuel = (d.getDay() + 6) % 7 + 1;   // 1 = lundi ... 7 = dimanche
+  d.setDate(d.getDate() + (jour - jourActuel + 7) % 7);
+  return isoDe(d);
+}
+
+// Fabrique le fichier de calendrier : un événement hebdomadaire par créneau.
+// L'heure est « locale » (sans fuseau) : l'agenda utilise celui du téléphone.
+function construireIcs(listeCours, rappelMinutes) {
+  const lignes = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//suivi-heures//FR", "CALSCALE:GREGORIAN"];
+  const maintenant = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");   // ex. 20261206T120000Z
+  let nombre = 0;
+
+  for (const c of listeCours) {
+    // Les événements commencent aujourd'hui, ou à la date de début si elle est plus tard
+    const depart = c.dateDebut && c.dateDebut > dateDuJour() ? c.dateDebut : dateDuJour();
+    for (const cr of creneauxTries(c)) {
+      const premier = prochainJour(depart, cr.jour);
+      if (c.dateFin && premier > c.dateFin) { continue; }
+      nombre++;
+      lignes.push("BEGIN:VEVENT");
+      lignes.push("UID:" + c.id + "-" + cr.id + "@suivi-heures");   // identifiant stable : un nouvel export remplace souvent l'ancien
+      lignes.push("DTSTAMP:" + maintenant);
+      lignes.push("DTSTART:" + dateHeureIcs(premier, cr.debut, 0));
+      lignes.push("DTEND:" + dateHeureIcs(premier, cr.debut, Math.round(cr.duree * 60)));
+      lignes.push("RRULE:FREQ=WEEKLY;BYDAY=" + CODES_JOURS[cr.jour - 1] +
+                  (c.dateFin ? ";UNTIL=" + c.dateFin.replace(/-/g, "") + "T235959" : ""));
+      lignes.push("SUMMARY:" + echapperIcs("Cours : " + nomDuCours(c)));
+      if (rappelMinutes > 0) {
+        lignes.push("BEGIN:VALARM");
+        lignes.push("TRIGGER:-PT" + rappelMinutes + "M");   // avant le début
+        lignes.push("ACTION:DISPLAY");
+        lignes.push("DESCRIPTION:" + echapperIcs("Cours : " + nomDuCours(c)));
+        lignes.push("END:VALARM");
+      }
+      lignes.push("END:VEVENT");
+    }
+  }
+  lignes.push("END:VCALENDAR");
+  return { texte: lignes.join("\r\n") + "\r\n", nombre: nombre };
+}
+
+document.getElementById("rappel-minutes").addEventListener("change", function (evenement) {
+  base.profil.rappelMinutes = Number(evenement.target.value);
+  sauvegarder();
+});
+
+document.getElementById("bouton-exporter").addEventListener("click", function () {
+  const resultat = construireIcs(base.cours, rappelEnregistre());
+  if (resultat.nombre === 0) {
+    alert("Aucun créneau à exporter : ajoutez-en dans l'emploi du temps d'un cours.");
+    return;
+  }
+  telechargerFichier(new File([resultat.texte], "emploi-du-temps.ics", { type: "text/calendar" }));
 });
 
 

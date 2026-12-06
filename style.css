@@ -201,3 +201,9 @@ button.danger { color: #e5484d; border-color: #e5484d; margin-top: 12px; }
 /* Le nom d'un cours ou d'un suivi prend la place disponible, le montant et la croix restent à droite */
 li.cliquable span { flex: 1; }
 li.cliquable strong { margin: 0 8px; }
+
+
+/* ===== Étape 12 : emploi du temps ===== */
+button.fait { font: inherit; padding: 6px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; }
+@media (prefers-color-scheme: dark) { button.fait { color: #0d1f16; } }
+li small { color: var(--discret); }

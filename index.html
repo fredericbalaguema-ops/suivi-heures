@@ -58,6 +58,22 @@
       </section>
 
       <section class="carte">
+        <h2>Emploi du temps</h2>
+        <ul id="liste-emploi"></ul>
+        <label>Rappel avant chaque cours
+          <select id="rappel-minutes">
+            <option value="0">Aucun</option>
+            <option value="15">15 minutes</option>
+            <option value="30">30 minutes</option>
+            <option value="60">1 heure</option>
+            <option value="120">2 heures</option>
+          </select>
+        </label>
+        <button type="button" id="bouton-exporter" class="principal">Exporter vers mon agenda</button>
+        <p class="petit">Le fichier créé s'ouvre dans l'agenda de votre téléphone, qui sonnera à l'heure choisie. Après un changement d'emploi du temps, exportez à nouveau : selon l'agenda, les anciens événements sont remplacés ou doublés.</p>
+      </section>
+
+      <section class="carte">
         <h2>Sauvegarde</h2>
         <p id="sauvegarde-etat" class="petit"></p>
         <div class="actions">
@@ -154,6 +170,12 @@
       <div><strong id="total-paye"></strong><small>déjà payé</small></div>
     </section>
 
+    <!-- Séances prévues par l'emploi du temps -->
+    <section>
+      <h2>Séances prévues</h2>
+      <ul id="liste-prevues"></ul>
+    </section>
+
     <!-- Formulaire : ajouter des heures -->
     <section class="carte">
       <h2>Ajouter des heures</h2>
@@ -197,6 +219,27 @@
       <h2>Archive (séances payées)</h2>
       <ul id="liste-archive"></ul>
     </section>
+
+    <details class="carte">
+      <summary>Emploi du temps du cours</summary>
+      <ul id="liste-creneaux"></ul>
+      <form id="form-creneau">
+        <label>Jour
+          <select id="cr-jour">
+            <option value="1">Lundi</option><option value="2">Mardi</option><option value="3">Mercredi</option>
+            <option value="4">Jeudi</option><option value="5">Vendredi</option><option value="6">Samedi</option>
+            <option value="7">Dimanche</option>
+          </select>
+        </label>
+        <label>Heure de début
+          <input type="time" id="cr-debut" required>
+        </label>
+        <label>Durée en heures
+          <input type="number" id="cr-duree" min="0" step="any" inputmode="decimal" placeholder="ex. 2" required>
+        </label>
+        <button type="submit">Ajouter le créneau</button>
+      </form>
+    </details>
 
     <details class="carte">
       <summary>Rapport mensuel</summary>
